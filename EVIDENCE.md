@@ -1,6 +1,6 @@
 # Evaluation evidence
 
-FlyRank Social Media Studio, sections 5 and 10. **Planning stage.** Only the preparation checks below have run. No application, live post or recovery result has been verified. Keep a requirement open until its proof is reproducible.
+FlyRank Social Media Studio, sections 5 and 10. The Markdown storage checks and planning checks appear below. Keep a requirement open until its proof is reproducible.
 
 ## Requirements
 
@@ -8,7 +8,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 
 | ID | Requirement | Step | Proof to capture | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Pending |
+| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | [Partial](#r1-markdown-storage) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | Pending |
 | R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Pending |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
@@ -28,6 +28,48 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | Pending |
 | P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | Pending |
 | P6 | Only `TELEGRAM_PUBLISHER` changes from `telegram` to `mock_x`. Show same campaign, same text, new approved slot, local preview and unchanged live count. | R4 | Pending |
+
+## R1 Markdown storage
+
+On 2026-12-23, Codex ran the localhost demo on `ba1d258` with the application from `b5a8455`. The worktree had no `.env`, no database path override and no data directory before startup. The HTTP output below is condensed.
+
+```text
+> uv run python -m studio
+Uvicorn running on http://127.0.0.1:8000
+data/studio.sqlite3 created: True
+GET /docs -> 200
+> uv run python -m studio.seed
+1
+> uv run python -m studio.seed
+1
+POST /posts {"markdown":"# Faster pages\nWe cut load time by compressing images."}
+-> 201 {"id":2,"markdown":"# Faster pages\nWe cut load time by compressing images."}
+POST /posts {"markdown":" \t\n"} -> 422, Value error, Markdown must not be blank
+GET /posts/3 -> 404 {"detail":"Post not found"}
+SELECT count(*), count(seed_key) FROM posts -> (2, 1)
+
+> uv run python -m studio
+GET /posts/1 -> 200
+GET /posts/2 -> 200 {"id":2,"markdown":"# Faster pages\nWe cut load time by compressing images."}
+Same ID and exact Markdown: True
+```
+
+The first server was stopped with Ctrl+Break because its Windows shell ignored Ctrl+C. Later Ctrl+C runs reported `Application shutdown complete`. A second restart again returned post 2 with the exact Markdown.
+
+The final offline checks ran on `4335d96`. The application tests used temporary SQLite files.
+
+```text
+> uv lock --check
+Resolved 27 packages in 6ms
+> uv run python -m pytest -q tests/test_posts.py
+..........                                                               [100%]
+10 passed in 4.33s
+> uv run python -m pytest -q
+..........                                                               [100%]
+10 passed in 5.38s
+```
+
+URL ingestion, retrieval of imported sources and offline draft generation remain pending for R1.
 
 ## Preparation checks
 
