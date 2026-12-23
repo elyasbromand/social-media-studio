@@ -24,6 +24,14 @@ The owner chose uv for local development. Codex combined the [design and learnin
 
 The previous setup assumed a fixed Linux path for the Telegram session. The revised example uses a private project-relative path and a separate SQLite database. Codex checked [uv, SQLite and the ignore rules](EVIDENCE.md#local-development-checks). The application commands still need to be implemented and tested in their planned steps.
 
+## 2026-12-23 · Step 02 Markdown storage
+
+**AI assistance.** Codex implemented the uv project, localhost FastAPI launcher, SQLAlchemy storage and repeatable seed in commit `b5a8455`. The API preserves the submitted Markdown, rejects blank bodies and returns a post ID for later retrieval. The seed uses a unique key and SQLite conflict handling so repeated runs reuse the sample ID. User-created articles with identical Markdown receive separate IDs.
+
+**Corrections.** The initial TestClient run reported Starlette's deprecation warning for the `httpx` fallback. Codex switched the test dependency to `httpx2` and regenerated the lockfile. The change overlapped with the HTTP demo and caused an offline dependency resolution failure. The demo resumed after the environment synced to the final lockfile. The integration review also caught a misleading full-suite count caused by pytest discovering dependency tests in a workspace-local uv cache. Codex confirmed the paths with `--collect-only`, restricted discovery to `tests/` in `ba1d258` and reran both test commands.
+
+**Checks and limits.** The localhost demo confirmed the same post ID and Markdown after restarting. The ten application tests cover persistence after reopening SQLite, validation, missing posts, seed reuse and database path precedence. Commit `4335d96` exercises the default, `.env` and process environment paths through both the seed and API. R1 still needs proof of URL ingestion and draft generation. [Markdown storage evidence](EVIDENCE.md#r1-markdown-storage)
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
