@@ -4,7 +4,7 @@ Turn a blog post into a small social campaign. Paste Markdown or supply a public
 
 > **Planning stage.** The repository is ready for [Step 01 — design review](PLAN.md#step-01-design-review). You can clone it now. The API, worker, seed command and tests are still planned.
 
-[Learning plan](PLAN.md) · [Design](docs/design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
+[Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
 ## How it works
 
@@ -66,7 +66,7 @@ docker compose down
 ### Try a campaign locally
 
 1. **Store.** Use the seeded ID or call `POST /posts` with `{"markdown":"# Faster pages\nWe cut load time by compressing images."}`. An alternative request takes just `{"url":"https://your-public-blog.example/article"}` with a real public HTTPS article URL substituted.
-2. **Generate.** Call `POST /posts/{id}/generate`. `GET /posts/{id}` should show two different drafts and their variant IDs. The [profile table](docs/design.md#profiles) explains the differences.
+2. **Generate.** Call `POST /posts/{id}/generate`. `GET /posts/{id}` should show two different drafts and their variant IDs. The [profile table](docs/system-design.md#profiles) explains the differences.
 3. **Review.** Use `PATCH /variants/{id}` with `{"text":"Smaller images made our pages faster. #Web"}` on the X draft. Call `POST /variants/{id}/approve` for X and `POST /variants/{id}/reject` for LinkedIn.
 4. **Schedule.** Call `POST /variants/{id}/slots` for X with `{"due_at":"<future UTC timestamp>"}`. Generate the value in PowerShell with `[DateTime]::UtcNow.AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")`. Copy the output into the JSON string.
 5. **Inspect.** Find the slot in `GET /slots`. After it runs, open `GET /history?slot_id={slot_id}` and follow the preview link. Repeating the same booking should resolve to the existing slot.

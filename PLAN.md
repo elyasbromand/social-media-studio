@@ -2,7 +2,7 @@
 
 One article becomes one campaign. The service saves the article, drafts a version for each selected platform, checks the rules and waits for human review. A worker publishes the approved text at the selected time. The central engineering question is **what happens if the platform accepts a post and our worker dies before recording the reply?**
 
-This follows FlyRank’s Social Media Studio brief, sections 2–10. The five phases total **36–52 hours** of estimated project work, self-paced. The step breakdown, tools, API paths and profile limits below are proposals. Start with [the design](docs/design.md) and the [system diagram](README.md#how-it-works).
+This follows FlyRank’s Social Media Studio brief, sections 2–10. The five phases total **36–52 hours** of estimated project work, self-paced. The step breakdown, tools, API paths and profile limits below are proposals. Start with [the system design](docs/system-design.md) and the [architecture diagram](README.md#how-it-works).
 
 | Phase from the brief | Steps | Estimate | Move on when you can show |
 | --- | --- | ---: | --- |
@@ -27,9 +27,9 @@ This follows FlyRank’s Social Media Studio brief, sections 2–10. The five ph
 
 **Repository setup is complete.** The public repository is [elyasbromand/social-media-studio](https://github.com/elyasbromand/social-media-studio). The [initial commit](https://github.com/elyasbromand/social-media-studio/commit/5e338140136afccbd188115df088c61336f000c3) includes the design, documentation, `.gitignore` and `.env.example`.
 
-**Read** [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow) and [Python protocols](https://docs.python.org/3/library/typing.html#typing.Protocol). Trace how a class can satisfy an interface without inheriting from it.
+**Read** the [example campaign](docs/system-design.md#follow-one-campaign) and follow the [reading list](docs/system-design.md#reading-before-coding). Explain how a publisher can satisfy a Python interface without inheriting from it.
 
-**Build** on the [one-page proposal](docs/design.md). Review the platform rules, state transitions and publisher interface together. Record any agreed changes in a design PR.
+**Build** on the [one-page proposal](docs/system-design.md#one-page-design). Review the platform rules, state transitions and publisher interface together. Record any agreed changes in a design PR.
 
 **Demo** by walking one approved draft through the diagram, then try a rejected one. Point to the database rule that prevents a duplicate slot. The design is ready when you can explain both paths.
 
@@ -65,7 +65,7 @@ This follows FlyRank’s Social Media Studio brief, sections 2–10. The five ph
 
 **Read** [FastAPI partial updates](https://fastapi.tiangolo.com/tutorial/body-updates/) and [testing with TestClient](https://fastapi.tiangolo.com/tutorial/testing/). Follow the difference between changing text and granting approval.
 
-**Build** the edit, approve, reject and reopen operations. Keep the four review statuses in [the design](docs/design.md#state-and-storage). Clients cannot set a status in a text update. Revalidate edits, return changed text to draft and preserve prior receipts.
+**Build** the edit, approve, reject and reopen operations. Keep the four review statuses in the [state diagram](docs/system-design.md#approval-and-edits). Clients cannot set a status in a text update. Revalidate edits, return changed text to draft and preserve prior receipts.
 
 **Demo** approve, edit, then show why the earlier approval no longer applies. Reject a second draft. A failed edit leaves the previous text and status intact. Save the transition tests for R3.
 

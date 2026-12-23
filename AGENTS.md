@@ -4,16 +4,16 @@ Work on one requested step. Read its linked section and the matching test first.
 
 | Step or feature | Read first | Code and tests |
 | --- | --- | --- |
-| [01](PLAN.md#step-01-design-review) · Contracts | [Design](docs/design.md) | `docs/design.md` |
+| [01](PLAN.md#step-01-design-review) · Contracts | [One-page design](docs/system-design.md#one-page-design) | `docs/system-design.md` |
 | [02](PLAN.md#step-02-store-markdown) · API, DB, seed | [Local run](README.md#planned-local-run) | `studio/{main,db,posts,seed}.py`, `compose.yaml`, `tests/test_posts.py` |
 | [03](PLAN.md#step-03-import-a-blog-url) · URL import | [Inputs](README.md#try-a-campaign-locally) | `studio/ingest.py`, `tests/test_ingest.py` |
-| [04](PLAN.md#step-04-generate-and-validate) · Templates and rules | [Profiles](docs/design.md#profiles) | `studio/{generate,profiles}.py`, `tests/test_profiles.py` |
-| [05](PLAN.md#step-05-review-a-variant) · Approval and edits | [States](docs/design.md#state-and-storage) | `studio/review.py`, `tests/test_review.py` |
-| [06](PLAN.md#step-06-book-a-slot) · Calendar | [Slots](docs/design.md#state-and-storage) | `studio/slots.py`, `tests/test_slots.py` |
-| [07](PLAN.md#step-07-preview-two-publishers) · Mocks and routing | [Interface](docs/design.md#api-and-delivery) | `studio/publishers/{base,registry,mock_x,mock_linkedin}.py`, `tests/test_publishers.py` |
+| [04](PLAN.md#step-04-generate-and-validate) · Templates and rules | [Profiles](docs/system-design.md#profiles) | `studio/{generate,profiles}.py`, `tests/test_profiles.py` |
+| [05](PLAN.md#step-05-review-a-variant) · Approval and edits | [States](docs/system-design.md#approval-and-edits) | `studio/review.py`, `tests/test_review.py` |
+| [06](PLAN.md#step-06-book-a-slot) · Calendar | [Slots](docs/system-design.md#state-and-storage) | `studio/slots.py`, `tests/test_slots.py` |
+| [07](PLAN.md#step-07-preview-two-publishers) · Mocks and routing | [Interface](docs/system-design.md#api-and-delivery), [adapters](docs/system-design.md#publisher-adapters) | `studio/publishers/{base,registry,mock_x,mock_linkedin}.py`, `tests/test_publishers.py` |
 | [08](PLAN.md#step-08-make-retries-safe) · Delivery | [Recovery](PLAN.md#recovery-cases) | `studio/delivery.py`, `tests/test_delivery.py` |
 | [09](PLAN.md#step-09-publish-to-telegram) · Telegram MTProto | [Protocol](docs/telegram.md), [setup](README.md#telegram-setup), `.env.example` | `studio/publishers/telegram.py`, `tests/test_telegram.py` |
-| [10](PLAN.md#step-10-run-the-worker) · Scheduling and history | [API](docs/design.md#api-and-delivery) | `studio/{worker,history}.py`, `tests/test_worker.py` |
+| [10](PLAN.md#step-10-run-the-worker) · Scheduling and history | [API](docs/system-design.md#api-and-delivery) | `studio/{worker,history}.py`, `tests/test_worker.py` |
 | [11](PLAN.md#step-11-break-and-recover) · Restart and swap | [Crash drill](docs/telegram.md#crash-drill) | `tests/{test_recovery,test_publishers}.py`, `tests/live/test_telegram_recovery.py` |
 | [12](PLAN.md#step-12-rehearse-submission) · Submission | [Probes](README.md#reviewer-walkthrough) | `README.md`, `EVIDENCE.md`, `BUILDLOG.md` |
 
