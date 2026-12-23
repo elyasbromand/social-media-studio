@@ -57,19 +57,31 @@ def test_seed_reuses_only_the_sample_id(tmp_path):
         assert len({first_id, sample_id, response.json()["id"]}) == 3
 
 
-def test_seed_and_api_share_project_relative_settings(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("dotenv_path", "environment_path", "expected_path"),
+    [
+        (None, None, "data/studio.sqlite3"),
+        ("from-env/studio.sqlite3", None, "from-env/studio.sqlite3"),
+        ("from-env/studio.sqlite3", "override/studio.sqlite3", "override/studio.sqlite3"),
+    ],
+)
+def test_seed_and_api_share_project_relative_settings(
+    tmp_path, monkeypatch, dotenv_path, environment_path, expected_path
+):
     root = tmp_path / "project"
     root.mkdir()
     monkeypatch.setattr(db, "PROJECT_ROOT", root)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("STUDIO_DB_PATH", raising=False)
-    assert db.resolve_db_path() == root / "data" / "studio.sqlite3"
-    (root / ".env").write_text("STUDIO_DB_PATH=from-env/studio.sqlite3\n")
-    assert db.resolve_db_path() == root / "from-env" / "studio.sqlite3"
-    monkeypatch.setenv("STUDIO_DB_PATH", "override/studio.sqlite3")
-    assert db.resolve_db_path() == root / "override" / "studio.sqlite3"
+    if dotenv_path is not None:
+        (root / ".env").write_text(f"STUDIO_DB_PATH={dotenv_path}\n", encoding="utf-8")
+    if environment_path is not None:
+        monkeypatch.setenv("STUDIO_DB_PATH", environment_path)
+    assert db.resolve_db_path() == root / expected_path
     sample_id = seed_sample()
+    assert (root / expected_path).is_file()
     with TestClient(create_app()) as client:
         response = client.get(f"/posts/{sample_id}")
+        assert response.status_code == 200
         assert response.json() == {"id": sample_id, "markdown": SAMPLE_MARKDOWN}
-    assert not (root / "from-env").exists()
+    assert list(root.rglob("*.sqlite3")) == [root / expected_path]
