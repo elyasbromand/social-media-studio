@@ -1,0 +1,37 @@
+import os
+from pathlib import Path
+
+from dotenv import dotenv_values
+from sqlalchemy import URL, create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DB_PATH = "data/studio.sqlite3"
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def resolve_db_path(path: str | Path | None = None) -> Path:
+    if path is None:
+        path = os.environ.get("STUDIO_DB_PATH")
+    if path is None:
+        path = dotenv_values(PROJECT_ROOT / ".env").get("STUDIO_DB_PATH")
+    return (PROJECT_ROOT / Path(path or DEFAULT_DB_PATH).expanduser()).resolve()
+
+
+def open_database(path: str | Path | None = None) -> Engine:
+    database_path = resolve_db_path(path)
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(URL.create("sqlite+pysqlite", database=str(database_path)))
+    try:
+        with engine.begin() as connection:
+            # Serialize schema initialization if the API and seed start together.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            Base.metadata.create_all(connection)
+    except Exception:
+        engine.dispose()
+        raise
+    return engine

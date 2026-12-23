@@ -1,0 +1,23 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from studio.db import open_database
+from studio.posts import router
+
+
+def create_app(db_path: str | Path | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = open_database(db_path)
+        app.state.engine = engine
+        try:
+            yield
+        finally:
+            engine.dispose()
+
+    app = FastAPI(title="Social Media Studio", lifespan=lifespan)
+    app.include_router(router)
+    return app

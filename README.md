@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Planning stage.** You can clone the repository and install uv now. [Step 02](PLAN.md#step-02-store-markdown) will add the Python project, API and seed command. [Step 10](PLAN.md#step-10-run-the-worker) will add the background worker. The run and test commands below describe the planned implementation.
+> **Current implementation.** [Step 02](PLAN.md#step-02-store-markdown) provides Markdown storage, a local API and a sample seed. URL import, campaign generation and publishing are planned.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -44,7 +44,7 @@ cd social-media-studio
 
 ## Planned local run
 
-[Install uv](https://docs.astral.sh/uv/getting-started/installation/) and confirm it is available with `uv --version`. Run the following commands from the repository root. The default demo uses local X and LinkedIn previews and needs no accounts or `.env` file.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) and confirm it is available with `uv --version`. Run the following commands from the repository root. The Markdown demo needs no accounts or `.env` file.
 
 **Start Studio** in the first terminal.
 
@@ -52,15 +52,15 @@ cd social-media-studio
 uv run python -m studio
 ```
 
-[uv manages the project environment](https://docs.astral.sh/uv/guides/projects/) in `.venv` using `pyproject.toml` and `uv.lock`. The first run may download Python and dependencies. Studio’s Python launcher will start the local API and one worker. Both use the same SQLite file, `data/studio.sqlite3` by default. No separate database server is needed.
+[uv manages the project environment](https://docs.astral.sh/uv/guides/projects/) in `.venv` using `pyproject.toml` and `uv.lock`. The first run may download Python and dependencies. The launcher starts the API on `127.0.0.1:8000`. The API and seed use `data/studio.sqlite3` by default and create its directory on first use.
 
-**Seed one article** in a second terminal. The command should print the post ID, leave the content unapproved and reuse the same article if run again.
+**Seed one article** in a second terminal. The command prints the same sample post ID on repeated runs.
 
 ```sh
 uv run python -m studio.seed
 ```
 
-Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it out**, enter the IDs returned by the previous request, then select **Execute**.
+Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it out** on `GET /posts/{id}` and enter the seed ID, or use `POST /posts` with JSON such as `{"markdown":"# My article"}`. A successful create returns `201` with the post ID and original Markdown. Blank Markdown returns `422`.
 
 **Run the offline tests** in the second terminal. They use temporary databases and skip live publishing.
 
@@ -68,9 +68,9 @@ Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it ou
 uv run python -m pytest -q
 ```
 
-**Stop Studio** with Ctrl+C in the first terminal. To resume, run `uv run python -m studio` again. Keep the SQLite file so the worker can recover pending slots.
+**Stop Studio** with Ctrl+C in the first terminal. To resume, run `uv run python -m studio` again and retrieve the same post ID with `GET /posts/{id}`.
 
-Studio will read optional settings from `.env` at startup. Copy [`.env.example`](.env.example) only if you want to change defaults. `STUDIO_DB_PATH` selects the SQLite file for the API, worker and seed command. Relative paths resolve from the repository root.
+Set `STUDIO_DB_PATH` to select the SQLite file for both the API and the seed. Studio reads it from the process environment first and then the optional repository-root `.env` file. Relative paths resolve from the repository root. [Example settings](.env.example)
 
 ### Try a campaign locally
 

@@ -1,0 +1,18 @@
+[project]
+name = "social-media-studio"
+version = "0.1.0"
+description = "Store Markdown articles for social campaigns"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "pydantic>=2",
+    "python-dotenv>=1",
+    "sqlalchemy>=2",
+    "uvicorn>=0.34",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2",
+    "pytest>=8",
+]
