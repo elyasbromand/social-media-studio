@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import dotenv_values
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, create_engine, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -31,6 +31,10 @@ def open_database(path: str | Path | None = None) -> Engine:
             # Serialize schema initialization if the API and seed start together.
             connection.exec_driver_sql("BEGIN IMMEDIATE")
             Base.metadata.create_all(connection)
+            if "posts" in Base.metadata.tables:
+                columns = inspect(connection).get_columns("posts")
+                if not any(column["name"] == "source_url" for column in columns):
+                    connection.exec_driver_sql("ALTER TABLE posts ADD COLUMN source_url TEXT")
     except Exception:
         engine.dispose()
         raise

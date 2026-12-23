@@ -6,7 +6,7 @@ Work on one requested step. Read its linked section and the matching test first.
 | --- | --- | --- |
 | [01](PLAN.md#step-01-design-review) · Contracts | [One-page design](docs/system-design.md#one-page-design) | `docs/system-design.md` |
 | [02](PLAN.md#step-02-store-markdown) · API, DB, seed | [Local run](README.md#planned-local-run) | `pyproject.toml`, `uv.lock`, `studio/{__main__,main,db,posts,seed}.py`, `tests/test_posts.py` |
-| [03](PLAN.md#step-03-import-a-blog-url) · URL import | [Inputs](README.md#try-a-campaign-locally) | `studio/ingest.py`, `tests/test_ingest.py` |
+| [03](PLAN.md#step-03-import-a-blog-url) · URL import | [Inputs](README.md#try-a-campaign-locally) | `studio/{ingest,posts,db}.py`, `tests/{test_ingest,test_posts}.py` |
 | [04](PLAN.md#step-04-generate-and-validate) · Templates and rules | [Profiles](docs/system-design.md#profiles) | `studio/{generate,profiles}.py`, `tests/test_profiles.py` |
 | [05](PLAN.md#step-05-review-a-variant) · Approval and edits | [States](docs/system-design.md#approval-and-edits) | `studio/review.py`, `tests/test_review.py` |
 | [06](PLAN.md#step-06-book-a-slot) · Calendar | [Slots](docs/system-design.md#state-and-storage) | `studio/slots.py`, `tests/test_slots.py` |
