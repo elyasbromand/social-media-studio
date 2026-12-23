@@ -50,7 +50,8 @@ def test_import_pins_request_and_survives_upstream_loss(tmp_path, upstream, monk
             headers={"Content-Type": "text/html; charset=utf-8"},
             text="<head><title>Tab title</title><body><nav>Menu</nav>"
                  "<article><h1>Pages</h1><script>skip()</script>"
-                 "<p>Faster &amp; smaller.</p></article><p>Related</p></body>",
+                 "<p>Faster\n   <em>&amp;</em>\n   smaller.</p>"
+                 "<p>Next paragraph.</p></article><p>Related</p></body>",
         )
 
     upstream(handler)
@@ -59,7 +60,9 @@ def test_import_pins_request_and_survives_upstream_loss(tmp_path, upstream, monk
         response = client.post("/posts", json={"url": URL})
         assert response.status_code == 201
         post = response.json()
-        assert post == {"id": 1, "markdown": "Pages\n\nFaster & smaller.", "source_url": URL}
+        assert post == {
+            "id": 1, "markdown": "Pages\n\nFaster & smaller.\n\nNext paragraph.", "source_url": URL
+        }
 
     def offline(request):
         raise httpx.ConnectError("offline", request=request)
@@ -115,12 +118,16 @@ class ArticleStream(httpx.AsyncByteStream):
     ("malformed redirect", 502, "Could not fetch article text"),
     ("binary", 502, "Unsupported article content type"),
     ("charset", 502, "Unsupported article character encoding"),
+    ("malformed charset", 502, "Unsupported article character encoding"),
+    ("malformed html", 502, "Article HTML could not be parsed"),
+    ("partial", 502, "Could not fetch article text"),
     ("compressed", 502, "Compressed article responses are unsupported"),
 ])
 def test_failed_fetch_leaves_no_row(tmp_path, upstream, monkeypatch, case, status, detail):
     if case == "slow":
         monkeypatch.setattr(ingest, "TIMEOUT_SECONDS", 0.08)
-    monkeypatch.setattr(ingest, "MAX_BYTES", 8 if case == "size" else 1024)
+    if case == "size":
+        monkeypatch.setattr(ingest, "MAX_BYTES", 8)
     requests = []
 
     def handler(request):
@@ -129,9 +136,17 @@ def test_failed_fetch_leaves_no_row(tmp_path, upstream, monkeypatch, case, statu
             return httpx.Response(302, headers={"location": "https://127.0.0.1/"})
         if case == "malformed redirect":
             return httpx.Response(302, headers={"location": "https://[:::"})
+        if case == "partial":
+            return httpx.Response(206, headers={"content-type": "text/plain"}, text="Partial")
+        if case == "malformed html":
+            return httpx.Response(
+                200, headers={"content-type": "text/html"}, text="<p>&#" + "1" * 4500 + ";"
+            )
         headers = {"content-type": "application/zip" if case == "binary" else "text/plain"}
         if case == "charset":
             headers["content-type"] += "; charset=base64"
+        if case == "malformed charset":
+            headers["content-type"] += "; charset*=UTF-8''utf8%00"
         if case == "compressed":
             headers["content-encoding"] = "gzip"
         return httpx.Response(200, headers=headers, stream=ArticleStream(0.02 if case == "slow" else 0))

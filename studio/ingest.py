@@ -91,25 +91,28 @@ class ArticleParser(HTMLParser):
         elif not any(self.hidden.values()):
             if tag in self.depth:
                 self.depth[tag] += 1
-                self.handle_data("\n")
+                self._append("\n")
             elif tag in self.blocks:
-                self.handle_data("\n")
+                self._append("\n")
 
     def handle_endtag(self, tag):
         if tag in self.hidden and self.hidden[tag]:
             self.hidden[tag] -= 1
         elif not any(self.hidden.values()):
             if tag in self.depth and self.depth[tag]:
-                self.handle_data("\n")
+                self._append("\n")
                 self.depth[tag] -= 1
             elif tag in self.blocks:
-                self.handle_data("\n")
+                self._append("\n")
 
     def handle_data(self, data):
         if not any(self.hidden.values()):
-            for tag, depth in self.depth.items():
-                if depth:
-                    self.sections[tag].append(data)
+            self._append(re.sub(r"\s+", " ", data))
+
+    def _append(self, text: str) -> None:
+        for tag, depth in self.depth.items():
+            if depth:
+                self.sections[tag].append(text)
 
     def article_text(self):
         for fragments in self.sections.values():
@@ -138,7 +141,7 @@ async def import_article(
                     headers={"Host": url.netloc.decode("ascii"), "Accept-Encoding": "identity"},
                     extensions={"sni_hostname": hostname.rstrip(".")},
                 ) as response:
-                    if not response.is_success:
+                    if response.status_code != 200:
                         raise ImportFailure("Could not fetch article text")
                     content_type = response.headers.get("content-type", "")
                     mime = content_type.partition(";")[0].strip().lower()
@@ -149,7 +152,7 @@ async def import_article(
                     charset = content.get_content_charset()
                     try:
                         encoding = codecs.lookup(charset if charset is not None else "utf-8-sig").name
-                    except LookupError:
+                    except (LookupError, ValueError):
                         raise ImportFailure("Unsupported article character encoding") from None
                     if encoding not in TEXT_ENCODINGS:
                         raise ImportFailure("Unsupported article character encoding")
@@ -176,7 +179,7 @@ async def import_article(
         try:
             parser.feed(text)
             parser.close()
-        except AssertionError:
+        except (AssertionError, ValueError):
             raise ImportFailure("Article HTML could not be parsed") from None
         text = parser.article_text()
     if not text.strip():
