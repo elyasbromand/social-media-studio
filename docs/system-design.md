@@ -151,7 +151,13 @@ In the [database](#state-and-storage), this example leaves one slot for 10:00 UT
 | APScheduler | Wake the worker regularly to look for due slots. |
 | Telethon | Connect the Telegram bot through MTProto. |
 | pytest | Test normal deliveries, rejected requests and crash recovery. |
-| Docker Compose | Start the API and worker together. |
+| [uv](https://docs.astral.sh/uv/guides/projects/) | Manage Python dependencies, create the local environment and run Studio and its tests. |
+
+### Running locally
+
+From Step 02, `uv run python -m studio` will start the API. In Step 10, Studio’s launcher will also start one background worker. Both processes will use the same SQLite file, `data/studio.sqlite3`. The file survives a restart, so the worker can find unfinished slots even if the previous process stopped unexpectedly.
+
+The project will track dependencies in `pyproject.toml` and exact versions in `uv.lock`. Each developer keeps their own `.venv/`, database and private Telegram session. See the [local run guide](../README.md#planned-local-run) for startup, seeding and tests.
 
 ## Reading before coding
 
@@ -166,7 +172,7 @@ Set aside **60–90 minutes**. Read in order and use the question in each row to
 | [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow) | How will we use branches, small commits and pull requests to review each step? | 10 min |
 | [One-page design](#one-page-design) | Can you trace the Telegram example through the API, database and worker? | 10 min |
 
-For a deeper look at retries, read [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/). We’ll cover database setup, Docker, scheduling and Telegram integration when we reach those steps.
+For a deeper look at retries, read [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/). We’ll cover uv and SQLite in [Step 02](../PLAN.md#step-02-store-markdown), then scheduling and Telegram integration in later steps.
 
 ## Step 01 self-check
 

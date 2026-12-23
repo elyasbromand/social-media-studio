@@ -37,11 +37,13 @@ This follows FlyRank’s Social Media Studio brief, sections 2–10. The five ph
 
 ### Step 02. Store Markdown
 
-**Read** [FastAPI request bodies](https://fastapi.tiangolo.com/tutorial/body/) for the boundary between JSON and Python, [SQLAlchemy ORM quick start](https://docs.sqlalchemy.org/en/20/orm/quickstart.html) for a session and commit, and [Docker Compose quickstart](https://docs.docker.com/compose/gettingstarted/) for a single startup command.
+**Read** [Working on projects with uv](https://docs.astral.sh/uv/guides/projects/) for environments and dependencies, [FastAPI request bodies](https://fastapi.tiangolo.com/tutorial/body/) for the boundary between JSON and Python, and [SQLAlchemy ORM quick start](https://docs.sqlalchemy.org/en/20/orm/quickstart.html) for a session and commit.
 
-**Build** a Python/FastAPI service with `/docs`, SQLite on a persistent volume, SQLAlchemy, pytest and Compose. Add `POST /posts`, `GET /posts/{id}` and a repeatable sample seed. Validate nonblank Markdown. Bind the API to localhost.
+**Build** a uv project. Commit `pyproject.toml` and the generated `uv.lock`, keep `.venv/` local and add pytest as a development dependency. Implement `studio/__main__.py` so `uv run python -m studio` starts FastAPI on localhost with `/docs`. Step 10 will add the worker to this launcher.
 
-**Demo** with the README seed. Restart, retrieve the same ID and compare the text. Run the seed twice without duplicating the article. Reject blank input. Save the storage transcript for R1.
+Use SQLAlchemy with a local SQLite file at `data/studio.sqlite3`. Create the data directory on first use. Load optional `.env` settings in Studio and resolve `STUDIO_DB_PATH` consistently for the API, seed and worker. Add `POST /posts`, `GET /posts/{id}` and a repeatable sample seed. Validate nonblank Markdown.
+
+**Demo** the [local run](README.md#planned-local-run). Run `uv run python -m studio.seed` twice without duplicating the article. Stop with Ctrl+C, restart, retrieve the same ID and compare the text. Reject blank input. Run `uv run python -m pytest -q` and save the storage transcript for R1.
 
 ### Step 03. Import a blog URL
 
@@ -124,23 +126,25 @@ Never generate a replacement ID to get past an error. Verify the original messag
 
 **Read** the [APScheduler 3.x user guide](https://apscheduler.readthedocs.io/en/3.x/userguide.html) on persistent jobs, misfires and coalescing, then the [FAQ on multiple processes](https://apscheduler.readthedocs.io/en/3.x/faq.html). What should happen to slots due during downtime?
 
-**Build** a separate worker with one APScheduler 3.x instance and a persistent [SQLAlchemyJobStore](https://apscheduler.readthedocs.io/en/3.x/modules/jobstores/sqlalchemy.html). Register one recurring scan with a stable job ID, `replace_existing=True`, coalescing and one instance at a time. Scan on startup too. SQLite slots remain authoritative. Show every attempt, safe error, timestamp and receipt in filterable history.
+**Build** a separate worker with one APScheduler 3.x instance and a persistent [SQLAlchemyJobStore](https://apscheduler.readthedocs.io/en/3.x/modules/jobstores/sqlalchemy.html). Extend the existing launcher so `uv run python -m studio` initializes SQLite, starts the API and one worker, and stops both on Ctrl+C. Keep the scheduler out of the API process.
+
+Register one recurring scan with a stable job ID, `replace_existing=True`, coalescing and one instance at a time. Scan on startup too. SQLite slots remain authoritative. Show every attempt, safe error, timestamp and receipt in filterable history.
 
 **Demo** approve a fresh Telegram draft for two minutes from now. Show that nothing posts early. Compare scheduled and actual UTC times and open the link from history. Show a failed attempt too. Capture R6–R7 and probe 4.
 
 ### Step 11. Break and recover
 
-**Read** [pytest’s temporary directories](https://docs.pytest.org/en/stable/how-to/tmp_path.html) for a real file-backed test database and [Docker Compose kill](https://docs.docker.com/reference/cli/docker/compose/kill/) for a hard process stop. Predict the result of each [recovery case](#recovery-cases) first.
+**Read** [pytest’s temporary directories](https://docs.pytest.org/en/stable/how-to/tmp_path.html) for a file-backed test database and [Python’s subprocess controls](https://docs.python.org/3/library/subprocess.html#subprocess.Popen.kill) for stopping a child process abruptly. Predict the result of each [recovery case](#recovery-cases) first.
 
 **Build** deterministic test checkpoints before sending, after Telegram accepts but before any local receipt or success commit, and after saving a receipt but before finalizing. Use a persistent fake receiver for offline runs and an opt-in [live crash drill](docs/telegram.md#crash-drill). Include a real worker process and a batch of at least three due slots. Skip live tests by default, even with credentials present. Keep crash controls out of the public API.
 
-**Demo** terminate the worker mid-batch and restart against the same volume. Show the same signed ID on each try, recovery of the original link, one message and one success per delivered slot. Then switch `TELEGRAM_PUBLISHER` from `telegram` to `mock_x`, reopen the same campaign’s Telegram variant, approve unchanged text and book a new slot. Show the local preview, unchanged live count and no code diff. Save R4–R7 and probes 5–6.
+**Demo** the [worker restart drill](README.md#worker-restart-drill) using the same SQLite file across restarts. Show the same signed ID on each try, recovery of the original link, one message and one success per delivered slot. Then switch `TELEGRAM_PUBLISHER` from `telegram` to `mock_x`, restart Studio, reopen the same campaign’s Telegram variant, approve unchanged text and book a new slot. Show the local preview, unchanged live count and no code diff. Save R4–R7 and probes 5–6.
 
 ### Step 12. Rehearse submission
 
-**Read** [GitHub ignore rules](https://docs.github.com/en/get-started/git-basics/ignoring-files), [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/) and [GitHub diagrams](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams). Approach the README like a first-time reviewer.
+**Read** [GitHub ignore rules](https://docs.github.com/en/get-started/git-basics/ignoring-files), [uv locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/) and [GitHub diagrams](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams). Approach the README like a first-time reviewer.
 
-**Build** the final README from verified commands. Check out a fresh copy of the public repository. Run the documented startup command and seed without a token. Run the suite and all six probes, including the authorized live check. Confirm all environment variables have safe examples, inspect tracked files and history for secrets, and rotate any leaked credential immediately.
+**Build** the final README from verified commands. On a fresh clone, run `uv lock --check` to verify the committed dependencies. Start and seed Studio using only the README and no token. Confirm the lockfile stays unchanged. Run the suite and all six probes, including the authorized live check. Confirm all environment variables have safe examples, inspect tracked files and history for secrets, and rotate any leaked credential immediately.
 
 **Demo** have the reviewer follow only the README. Require [nine real proofs](EVIDENCE.md#requirements) plus an honest [AI log](BUILDLOG.md). Check that each phase is visible in public history. Submit only the [social-media-studio repository URL](https://github.com/elyasbromand/social-media-studio) through the portal. Leave out archives and source uploads.
 

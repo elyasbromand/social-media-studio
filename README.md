@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Planning stage.** The repository is ready for [Step 01 — design review](PLAN.md#step-01-design-review). You can clone it now. The API, worker, seed command and tests are still planned.
+> **Planning stage.** You can clone the repository and install uv now. [Step 02](PLAN.md#step-02-store-markdown) will add the Python project, API and seed command. [Step 10](PLAN.md#step-10-run-the-worker) will add the background worker. The run and test commands below describe the planned implementation.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -44,24 +44,33 @@ cd social-media-studio
 
 ## Planned local run
 
-Use [Docker Compose](https://docs.docker.com/compose/gettingstarted/) from the repository root. The default demo uses two local adapters, no external accounts and no `.env`. One command will start the API and worker.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) and confirm it is available with `uv --version`. Run the following commands from the repository root. The default demo uses local X and LinkedIn previews and needs no accounts or `.env` file.
+
+**Start Studio** in the first terminal.
 
 ```sh
-docker compose up --build
+uv run python -m studio
 ```
 
-In a second terminal, seed one sample article. The seed should print its post ID and leave every variant unapproved.
+[uv manages the project environment](https://docs.astral.sh/uv/guides/projects/) in `.venv` using `pyproject.toml` and `uv.lock`. The first run may download Python and dependencies. Studio’s Python launcher will start the local API and one worker. Both use the same SQLite file, `data/studio.sqlite3` by default. No separate database server is needed.
+
+**Seed one article** in a second terminal. The command should print the post ID, leave the content unapproved and reuse the same article if run again.
 
 ```sh
-docker compose exec api python -m studio.seed
+uv run python -m studio.seed
 ```
 
-Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it out**, enter the IDs returned by the previous request, then select **Execute**. To run the planned offline tests or stop the services, use the following commands separately.
+Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it out**, enter the IDs returned by the previous request, then select **Execute**.
+
+**Run the offline tests** in the second terminal. They use temporary databases and skip live publishing.
 
 ```sh
-docker compose exec api python -m pytest -q
-docker compose down
+uv run python -m pytest -q
 ```
+
+**Stop Studio** with Ctrl+C in the first terminal. To resume, run `uv run python -m studio` again. Keep the SQLite file so the worker can recover pending slots.
+
+Studio will read optional settings from `.env` at startup. Copy [`.env.example`](.env.example) only if you want to change defaults. `STUDIO_DB_PATH` selects the SQLite file for the API, worker and seed command. Relative paths resolve from the repository root.
 
 ### Try a campaign locally
 
@@ -77,9 +86,9 @@ Live publishing is opt-in. Use a dedicated **public test channel you own** where
 
 1. [Register a Telegram application](https://core.telegram.org/api/obtaining_api_id) for your API ID and hash. Create a bot with [BotFather](https://core.telegram.org/bots/tutorial) using `/newbot`. Give your own test channel a public username. Add the bot as an administrator with [Post Messages permission](https://core.telegram.org/constructor/chatAdminRights).
 2. For a fresh setup, use `Copy-Item .env.example .env` in PowerShell. Edit an existing `.env` in place. Set `STUDIO_PROFILES=x,linkedin,telegram`, `TELEGRAM_PUBLISHER=telegram` and `TELEGRAM_CHANNEL=@your_actual_channel`. Fill in `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `TELEGRAM_BOT_TOKEN` locally.
-3. Recreate services with `docker compose up --build --force-recreate`. The worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) for MTProto and checks the bot, destination and permission without posting. Keep `TELEGRAM_SESSION_PATH` on a private persistent volume mounted only by the worker. Protect the session like a password. Never include credentials or session data in Git, a container image, logs, screenshots or PRs.
+3. Stop Studio with Ctrl+C if it is running, then run `uv run python -m studio`. The worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) for MTProto and checks the bot, destination and permission without posting. Only the worker opens `TELEGRAM_SESSION_PATH`, which defaults to `sessions/telegram.session`. Keep the directory private to your user account. Never include credentials or session data in Git, logs, screenshots or PRs.
 4. Use a fresh article. Generate, check and approve the **Telegram** draft. Schedule two minutes ahead. Open the [message link](https://core.telegram.org/api/links#message-links) returned in history. Its form is `https://t.me/<channel_username>/<message_id>` with no `@` in the path. Compare the text to the approved draft.
-5. After the live checks, set `TELEGRAM_PUBLISHER=mock_x` and recreate the services. This affects new bookings. A pending live slot must pause when live mode is disabled.
+5. After the live checks, set `TELEGRAM_PUBLISHER=mock_x` in `.env` and restart Studio. This affects new bookings. A pending live slot must pause when live mode is disabled.
 
 ## Reviewer walkthrough
 
@@ -89,22 +98,30 @@ Live publishing is opt-in. Use a dedicated **public test channel you own** where
 | 2 · Block | On another fresh post, before generation, call `POST /posts/{id}/variants` with `{"platform":"x","text":"Try this #one #two #three"}`. | `422` names `hashtag_count` and the limit of two. No draft is saved. |
 | 3 · Refuse | Try booking a draft, then a rejected variant, using a future UTC time. | `409` explains approval is required. The calendar stays unchanged. |
 | 4 · Live | Follow Telegram setup through step 4. | One scheduled message appears. History opens that exact message. |
-| 5 · Restart | Run `docker compose exec api python -m pytest -v -s tests/test_recovery.py`. Follow the [worker drill](#worker-restart-drill) on the same volume. | Same ID after restart, recovered link, all attempts, one success and one actual post per slot. |
+| 5 · Restart | Run the [worker restart drill](#worker-restart-drill) against the same SQLite file before and after the crash. | Same ID after restart, recovered link, all attempts, one success and one actual post per slot. |
 | 6 · Swap | Complete Telegram setup step 5. `POST /variants/{id}/reopen` on the published Telegram variant, approve unchanged text and book a new time. | Same campaign and text, local preview, no additional Telegram message or code change. |
 
 ### Worker restart drill
 
-The planned recovery test will start a worker subprocess and stop it at precise checkpoints. For a manual run, queue several approved mock variants for the same minute. During the batch run `docker compose kill worker` followed by `docker compose up -d worker`. Compare history and actual preview counts by slot. Use the automated test to prove exactly where a stop occurred.
-
-For the [live crash drill](docs/telegram.md#crash-drill), use a dedicated test database and only your own channel. Book a fresh approved Telegram slot and two approved mock slots for the same future minute. Stop the normal worker before they are due. The planned opt-in test below will send a **real public message**. Replace `123` with the Telegram slot ID. Only run it when you intend to publish that text.
+The planned **offline drill** will launch a worker subprocess, kill it at specific checkpoints and restart it against the same temporary SQLite file. Compare the attempts in history with the actual preview count per slot. A normal Ctrl+C shutdown exercises a different path.
 
 ```sh
-docker compose stop worker
-docker compose run --rm --no-deps worker python -m pytest -v -s tests/live/test_telegram_recovery.py --live-telegram --slot-id=123
-docker compose up -d worker
+uv run python -m pytest -v -s tests/test_recovery.py
+```
+
+The opt-in [live crash drill](docs/telegram.md#crash-drill) will send a **real public message**. Use only your own test channel.
+
+1. Stop Studio. Set `STUDIO_DB_PATH=data/recovery.sqlite3` in `.env` and enable Telegram as described above. Start Studio against this dedicated test database.
+2. Book one approved Telegram variant and two approved mock variants for the same future minute. Note the Telegram slot ID.
+3. Stop Studio with Ctrl+C before the slots are due. Wait for the worker to exit so only the test worker uses the session. Keep the same `.env` settings. Replace `123` with your slot ID.
+
+```sh
+uv run python -m pytest -v -s tests/live/test_telegram_recovery.py --live-telegram --slot-id=123
 ```
 
 The test kills a worker subprocess after Telegram accepts the send and before the local success commit. It restarts with the same bot, peer, approved payload and committed ID. [Telegram’s duplicate handling](https://core.telegram.org/api/updates#updatemessageid-updates) lets the worker recover the original message. If it receives `RANDOM_ID_DUPLICATE` while the send is in flight, it records the attempt and retries the same ID after a delay.
+
+Once the test exits, restart Studio with the drill database to inspect history. When finished, stop Studio, restore the original `STUDIO_DB_PATH`, set `TELEGRAM_PUBLISHER=mock_x` and start Studio again.
 
 ## Known limitations
 

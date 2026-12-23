@@ -1,6 +1,6 @@
 # Evaluation evidence
 
-FlyRank Social Media Studio, sections 5 and 10. **Planning stage.** Only the two preparation checks below have run. No application, live post or recovery result has been verified. Keep a requirement open until its proof is reproducible.
+FlyRank Social Media Studio, sections 5 and 10. **Planning stage.** Only the preparation checks below have run. No application, live post or recovery result has been verified. Keep a requirement open until its proof is reproducible.
 
 ## Requirements
 
@@ -13,10 +13,10 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Pending |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
-| R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart on the same volume and recover the original ID and link. Show remaining batch results. | Pending |
+| R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
 | R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | Pending |
-| R8 | Secrets | 01, 12 | Verify ignore rules, example settings, worker-only session volume, tracked files, Git history, image contents and redacted logs. | [Partial](#r8-local-ignore-check) |
-| R9 | Reproducible README | 12 | Record the tested commit, clean clone, startup, seed, accessible docs, diagram and limitations. | Pending |
+| R8 | Secrets | 01, 12 | Verify ignore rules, example settings, private worker session file, tracked files, Git history and redacted logs. | [Partial](#r8-local-ignore-check) |
+| R9 | Reproducible README | 12 | Record the tested commit, clean clone, `uv --version`, `uv lock --check`, [startup and seed](README.md#planned-local-run), accessible docs, diagram and limitations. | Pending |
 
 ## Acceptance probes
 
@@ -59,7 +59,27 @@ $ git ls-files -- .env .env.example
 .env.example
 ```
 
-Git tracked `.env.example` and ignored the tested local settings and session files. Neither of the first two commits tracked `.env` or Telegram session files. R8 remains open until the final review of secrets, container images, session storage and runtime logs.
+Git tracked `.env.example` and ignored the tested local settings and session files. Neither of the first two commits tracked `.env` or Telegram session files. At submission, recheck `.venv/`, `data/studio.sqlite3`, `data/recovery.sqlite3` and `sessions/telegram.session`. R8 remains open until the final review of secrets, session storage and runtime logs.
+
+### Local development checks
+
+On 2026-12-23, uv ran Python’s SQLite module locally. Git ignored the proposed environment, database and session paths.
+
+```text
+$ uv --version
+uv 0.11.28 (ebf0f43d7 2026-07-07 x86_64-pc-windows-msvc)
+$ uv run --offline --no-cache --no-python-downloads python -m sqlite3 -v
+SQLite version 3.47.1
+$ git check-ignore -v --no-index .env .venv/pyvenv.cfg data/studio.sqlite3 data/recovery.sqlite3 sessions/telegram.session sessions/telegram.session-journal
+.gitignore:2:.env	.env
+.gitignore:7:.venv/	.venv/pyvenv.cfg
+.gitignore:17:data/	data/studio.sqlite3
+.gitignore:17:data/	data/recovery.sqlite3
+.gitignore:31:sessions/	sessions/telegram.session
+.gitignore:31:sessions/	sessions/telegram.session-journal
+```
+
+R9 still needs a clean-clone run of the actual Studio launcher and seed command after implementation.
 
 ## Recording each result
 

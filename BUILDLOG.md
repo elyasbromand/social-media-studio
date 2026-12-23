@@ -18,6 +18,12 @@ The owner created [social-media-studio](https://github.com/elyasbromand/social-m
 
 Codex had treated the suggested repository name as mandatory. The owner clarified the naming choice. Codex verified that GitHub and local `main` matched, updated the clone and submission instructions and repeated the [ignore checks](EVIDENCE.md#r8-local-ignore-check) in the actual repository. Design review remains open.
 
+## 2026-12-23 · Step 01 local development workflow
+
+The owner chose uv for local development. Codex combined the [design and learning guide](docs/system-design.md) in [commit 424352d](https://github.com/elyasbromand/social-media-studio/commit/424352d), then updated the startup, seed, testing and recovery instructions. SQLite can store the campaign in a local file. The Python launcher will manage the API and worker processes.
+
+The previous setup assumed a fixed Linux path for the Telegram session. The revised example uses a private project-relative path and a separate SQLite database. Codex checked [uv, SQLite and the ignore rules](EVIDENCE.md#local-development-checks). The application commands still need to be implemented and tested in their planned steps.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
