@@ -24,8 +24,6 @@ data/
 *.log
 /tmp/
 
-# Keep the supplied brief local to the author
-/Social Media Studio Live Capstone.pdf
 
 # Telethon credentials, SQLite sidecars and local session directories
 *.session
