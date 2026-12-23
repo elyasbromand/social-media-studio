@@ -5,6 +5,7 @@ import socket
 from email.message import Message
 from html.parser import HTMLParser
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
+from itertools import chain
 from urllib.parse import urlsplit
 
 import httpx2 as httpx
@@ -76,14 +77,17 @@ async def _resolve(host: str, port: int) -> str:
 
 class ArticleParser(HTMLParser):
     ignored = {"title", "nav", "aside", "footer", "script", "style", "template", "noscript"}
-    blocks = {"p", "br", "div", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6"}
+    blocks = {"p", "br", "div", "li", "blockquote", "pre", "h1", "h2", "h3", "h4", "h5", "h6"}
 
     def __init__(self):
         super().__init__()
-        self.sections = {tag: [] for tag in ("article", "main", "body", "document")}
+        self.sections: dict[str, list[tuple[str | None, bool]]] = {
+            tag: [] for tag in ("article", "main", "body", "document")
+        }
         self.depth = dict.fromkeys(self.sections, 0)
         self.depth["document"] = 1
         self.hidden = dict.fromkeys(self.ignored, 0)
+        self.preformatted = False
 
     def handle_starttag(self, tag, attrs):
         if tag in self.hidden:
@@ -91,35 +95,53 @@ class ArticleParser(HTMLParser):
         elif not any(self.hidden.values()):
             if tag in self.depth:
                 self.depth[tag] += 1
-                self._append("\n")
+                self._append(None)
             elif tag in self.blocks:
-                self._append("\n")
+                self._append(None)
+                if tag == "pre":
+                    self.preformatted = True
 
     def handle_endtag(self, tag):
         if tag in self.hidden and self.hidden[tag]:
             self.hidden[tag] -= 1
         elif not any(self.hidden.values()):
             if tag in self.depth and self.depth[tag]:
-                self._append("\n")
+                self._append(None)
                 self.depth[tag] -= 1
             elif tag in self.blocks:
-                self._append("\n")
+                self._append(None)
+                if tag == "pre":
+                    self.preformatted = False
 
     def handle_data(self, data):
         if not any(self.hidden.values()):
-            self._append(re.sub(r"\s+", " ", data))
+            self._append(data)
 
-    def _append(self, text: str) -> None:
+    def _append(self, text: str | None) -> None:
         for tag, depth in self.depth.items():
             if depth:
-                self.sections[tag].append(text)
+                self.sections[tag].append((text, self.preformatted))
 
-    def article_text(self):
+    def article_text(self) -> str:
         for fragments in self.sections.values():
-            lines = (" ".join(line.split()) for line in "".join(fragments).splitlines())
-            text = "\n\n".join(line for line in lines if line)
-            if text:
-                return text
+            paragraphs = []
+            parts = []
+            preformatted = False
+            for text, preserve in chain(fragments, [(None, False)]):
+                if text is not None:
+                    parts.append(text)
+                    preformatted = preserve
+                elif parts:
+                    paragraph = "".join(parts)
+                    if preformatted:
+                        paragraph = paragraph.strip("\r\n")
+                    else:
+                        paragraph = " ".join(paragraph.split())
+                    if paragraph.strip():
+                        paragraphs.append(paragraph)
+                    parts.clear()
+            if paragraphs:
+                return "\n\n".join(paragraphs)
         return ""
 
 

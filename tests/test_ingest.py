@@ -101,6 +101,18 @@ def test_mixed_dns_answers_are_rejected(tmp_path, upstream):
         assert client.get("/posts/1").status_code == 404
 
 
+def test_import_preserves_preformatted_indentation(tmp_path, upstream):
+    upstream(lambda request: httpx.Response(
+        200,
+        headers={"content-type": "text/html"},
+        text="<p>Before</p><pre>  if ready:\n    <code>run()</code></pre><p>After</p>",
+    ))
+    with TestClient(create_app(tmp_path / "studio.sqlite3")) as client:
+        post = client.post("/posts", json={"url": URL})
+        assert post.status_code == 201
+        assert post.json()["markdown"] == "Before\n\n  if ready:\n    run()\n\nAfter"
+
+
 class ArticleStream(httpx.AsyncByteStream):
     def __init__(self, delay):
         self.delay = delay
