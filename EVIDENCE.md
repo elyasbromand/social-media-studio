@@ -31,7 +31,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 
 ## R1 Markdown storage
 
-On 2026-12-23, Codex ran the localhost demo on `ba1d258` with the application from `b5a8455`. The worktree had no `.env`, no database path override and no data directory before startup. The HTTP output below is condensed.
+On 2026-12-23, Codex started the localhost demo before committing the application in `b5a8455` and verified the final restart on `ba1d258`. The worktree had no `.env`, no database path override and no data directory before startup. The HTTP output below is condensed.
 
 ```text
 > uv run python -m studio
@@ -40,12 +40,14 @@ data/studio.sqlite3 created: True
 GET /docs -> 200
 > uv run python -m studio.seed
 1
-> uv run python -m studio.seed
-1
 POST /posts {"markdown":"# Faster pages\nWe cut load time by compressing images."}
 -> 201 {"id":2,"markdown":"# Faster pages\nWe cut load time by compressing images."}
 POST /posts {"markdown":" \t\n"} -> 422, Value error, Markdown must not be blank
 GET /posts/3 -> 404 {"detail":"Post not found"}
+> uv run python -m studio.seed
+1
+> uv run python -m studio.seed
+1
 SELECT count(*), count(seed_key) FROM posts -> (2, 1)
 
 > uv run python -m studio
