@@ -10,7 +10,13 @@ Keep a dated entry for each step, including mistakes and how they were found. Re
 
 **AI mistake and fix.** Codex changed the provider in the plan but left an outdated Step 09 link in the phase table. Reviewing the Markdown exposed the stale target. Codex corrected the link to the Telegram step.
 
-**Checks and limits.** Codex verified the internal links, checked the one-page layout, inspected the proposed Python client’s raw request definition and tested the ignore rules in a disposable repository. See [preparation checks](EVIDENCE.md#preparation-checks). The design and future commands still need human review. No application was built or tested, no message was sent and no public repository, commit or PR was created in this session.
+**Checks and limits.** Codex verified the internal links, checked the one-page layout, inspected the proposed Python client’s raw request definition and tested the ignore rules in a disposable repository. The design and future commands still need human review. No application was built or tested during planning.
+
+## 2026-12-23 · Step 01 repository setup
+
+The owner created [social-media-studio](https://github.com/elyasbromand/social-media-studio) and committed the [initial documentation and environment files](https://github.com/elyasbromand/social-media-studio/commit/5e338140136afccbd188115df088c61336f000c3). A [follow-up commit](https://github.com/elyasbromand/social-media-studio/commit/640b738ef3f5848725b4e7a54c07544f2c08e4af) updated `.gitignore`.
+
+Codex had treated the suggested repository name as mandatory. The owner clarified the naming choice. Codex verified that GitHub and local `main` matched, updated the clone and submission instructions and repeated the [ignore checks](EVIDENCE.md#r8-local-ignore-check) in the actual repository. Design review remains open.
 
 ## For the next entry
 

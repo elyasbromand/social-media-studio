@@ -25,9 +25,11 @@ This follows FlyRank’s Social Media Studio brief, sections 2–10. The five ph
 
 ### Step 01. Design review
 
-**Read** [Creating a GitHub repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository), [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow) and [Python protocols](https://docs.python.org/3/library/typing.html#typing.Protocol). Trace how a class can satisfy an interface without inheriting from it.
+**Repository setup is complete.** The public repository is [elyasbromand/social-media-studio](https://github.com/elyasbromand/social-media-studio). The [initial commit](https://github.com/elyasbromand/social-media-studio/commit/5e338140136afccbd188115df088c61336f000c3) includes the design, documentation, `.gitignore` and `.env.example`.
 
-**Build** the public GitHub home first. Use the exact name `flyrank-capstone-social-studio` and keep it public from day one. Check `.gitignore` before the first commit, include `.env.example` and keep the supplied PDF local. Review the [one-page proposal](docs/design.md) together. Make the initial documentation and design review visible in the repository.
+**Read** [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow) and [Python protocols](https://docs.python.org/3/library/typing.html#typing.Protocol). Trace how a class can satisfy an interface without inheriting from it.
+
+**Build** on the [one-page proposal](docs/design.md). Review the platform rules, state transitions and publisher interface together. Record any agreed changes in a design PR.
 
 **Demo** by walking one approved draft through the diagram, then try a rejected one. Point to the database rule that prevents a duplicate slot. The design is ready when you can explain both paths.
 
@@ -140,7 +142,7 @@ Never generate a replacement ID to get past an error. Verify the original messag
 
 **Build** the final README from verified commands. Check out a fresh copy of the public repository. Run the documented startup command and seed without a token. Run the suite and all six probes, including the authorized live check. Confirm all environment variables have safe examples, inspect tracked files and history for secrets, and rotate any leaked credential immediately.
 
-**Demo** have the reviewer follow only the README. Require [nine real proofs](EVIDENCE.md#requirements) plus an honest [AI log](BUILDLOG.md). Check that each phase is visible in public history. Submit only the public repository URL through the portal. Leave out archives and source uploads.
+**Demo** have the reviewer follow only the README. Require [nine real proofs](EVIDENCE.md#requirements) plus an honest [AI log](BUILDLOG.md). Check that each phase is visible in public history. Submit only the [social-media-studio repository URL](https://github.com/elyasbromand/social-media-studio) through the portal. Leave out archives and source uploads.
 
 ## Scope
 

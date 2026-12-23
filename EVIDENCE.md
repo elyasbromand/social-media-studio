@@ -45,21 +45,21 @@ This verifies a library capability only. R5 still needs application-level proof 
 
 ### R8 local ignore check
 
-On 2026-12-23, the project folder had no Git repository. In a temporary repository containing copies of the project ignore file and example settings, Git returned the following output.
+On 2026-12-23, the checks were repeated in [social-media-studio at `640b738`](https://github.com/elyasbromand/social-media-studio/tree/640b738ef3f5848725b4e7a54c07544f2c08e4af). GitHub’s public `main` matched the local commit.
 
 ```text
 $ git check-ignore -v --no-index .env .env.local data/studio.sqlite3 telegram.session telegram.session-wal sessions/demo
 .gitignore:2:.env	.env
 .gitignore:3:.env.*	.env.local
 .gitignore:17:data/	data/studio.sqlite3
-.gitignore:31:*.session	telegram.session
-.gitignore:32:*.session-*	telegram.session-wal
-.gitignore:33:sessions/	sessions/demo
-$ git ls-files --others --exclude-standard -- .env.example
+.gitignore:29:*.session	telegram.session
+.gitignore:30:*.session-*	telegram.session-wal
+.gitignore:31:sessions/	sessions/demo
+$ git ls-files -- .env .env.example
 .env.example
 ```
 
-Git ignored the local settings and session artifacts while leaving the example available for tracking. Repeat in the public repository. After committing, `git ls-files -- .env .env.example` should list only `.env.example`. Keep app credentials, bot tokens, access hashes, sessions and the contents of `.env` out of all evidence.
+Git tracked `.env.example` and ignored the tested local settings and session files. Neither of the first two commits tracked `.env` or Telegram session files. R8 remains open until the final review of secrets, container images, session storage and runtime logs.
 
 ## Recording each result
 

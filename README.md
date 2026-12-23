@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Planning stage.** This repository currently contains the design and build guide. The API, worker, seed command and tests are planned. The commands below describe the interface to implement and verify as the steps land. Start with [Step 01](PLAN.md#step-01-design-review) today.
+> **Planning stage.** The repository is ready for [Step 01 — design review](PLAN.md#step-01-design-review). You can clone it now. The API, worker, seed command and tests are still planned.
 
 [Learning plan](PLAN.md) · [Design](docs/design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -34,6 +34,13 @@ flowchart TD
 **Example.** A short article about reducing page load time produces a one-line X draft and a LinkedIn takeaway. Rejecting X leaves LinkedIn available for approval. With Telegram enabled, a third draft can go to an owned test channel. Each delivery keeps a snapshot of exactly what the person approved.
 
 The API and a single worker share durable SQLite storage. The worker checks due slots on startup and on a timer. Each variant and UTC slot has one signed 64-bit `random_id`, saved before sending. On retry the same bot sends the same approved text to the same channel with that ID. History can show several attempts, but only one success for that slot.
+
+## Clone the repository
+
+```sh
+git clone https://github.com/elyasbromand/social-media-studio.git
+cd social-media-studio
+```
 
 ## Planned local run
 
