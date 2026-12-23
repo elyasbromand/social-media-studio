@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+data
+**/*.db*
+**/*.sqlite*
+**/*.log
+tmp
+Social Media Studio Live Capstone.pdf
+**/*.session
+**/*.session-*
+**/sessions

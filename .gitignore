@@ -1,0 +1,33 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+
+# Python and test output
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local posts, scheduler state and logs
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+/tmp/
+
+# Keep the supplied brief local to the author
+/Social Media Studio Live Capstone.pdf
+
+# Telethon credentials, SQLite sidecars and local session directories
+*.session
+*.session-*
+sessions/
