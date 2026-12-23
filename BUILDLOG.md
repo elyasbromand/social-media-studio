@@ -32,6 +32,16 @@ The previous setup assumed a fixed Linux path for the Telegram session. The revi
 
 **Checks and limits.** The localhost demo confirmed the same post ID and Markdown after restarting. The ten application tests cover persistence after reopening SQLite, validation, missing posts, seed reuse and database path precedence. Commit `4335d96` exercises the default, `.env` and process environment paths through both the seed and API. R1 still needs proof of URL ingestion and draft generation. [Markdown storage evidence](EVIDENCE.md#r1-markdown-storage)
 
+## 2026-12-23 · Step 03 URL import
+
+**AI assistance.** Codex implemented public HTTPS imports on the existing post endpoint in `d7e27e2`. It pinned the validated IP for the connection, used the original site name for HTTP and TLS, bounded the response and saved the extracted text and source URL together. SQLite adds the nullable source column on startup for existing files. Markdown responses keep their original fields.
+
+**Corrections.** Review found that a declared non-text encoding could raise a server error and an omitted HTML head end tag could hide the article. Codex restricted decoding to supported text encodings, handled omitted head end tags by suppressing individual metadata elements and added regression coverage. A draft public HTTPS check returned `201`, but its title assertion expected metadata in the article text and stopped before reopening. The offline demo exercised the full reopen.
+
+**Follow-up review.** A separate review found that oversized numeric HTML entities and malformed charset declarations could cause server errors, that wrapped inline text became separate paragraphs, and that partial HTTP responses could be saved. Codex fixed these cases and verified them offline in `245c21e`. A second review found that the whitespace fix collapsed preformatted blocks. Codex preserved their line breaks and indentation and added a regression test in `5fefbfc`.
+
+**Checks and limits.** The 24 importer tests and all 34 application tests passed offline. The demo saved one post and retrieved it after an upstream outage and app reopen. Invalid requests left the row count at one. Extraction uses the supplied HTML and supports common text encodings. Client-rendered content, redirects and compressed responses are unsupported. Draft generation is still required for R1. [URL import evidence](EVIDENCE.md#r1-url-import)
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
