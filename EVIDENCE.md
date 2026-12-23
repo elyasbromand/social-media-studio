@@ -1,6 +1,6 @@
 # Evaluation evidence
 
-FlyRank Social Media Studio, sections 5 and 10. The Markdown storage checks and planning checks appear below. Keep a requirement open until its proof is reproducible.
+FlyRank Social Media Studio, sections 5 and 10. The ingestion and planning checks appear below. Keep a requirement open until its proof is reproducible.
 
 ## Requirements
 
@@ -8,7 +8,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 
 | ID | Requirement | Step | Proof to capture | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | [Partial](#r1-markdown-storage) |
+| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Partial ([Markdown](#r1-markdown-storage), [URL](#r1-url-import)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | Pending |
 | R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Pending |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
@@ -71,7 +71,42 @@ Resolved 27 packages in 6ms
 10 passed in 5.38s
 ```
 
-URL ingestion, retrieval of imported sources and offline draft generation remain pending for R1.
+## R1 URL import
+
+On 2026-12-23, Codex ran an offline demo on `d7e27e2` and reproduced it on `245c21e` and `5fefbfc` with FastAPI TestClient, a temporary SQLite file, mock DNS resolving `blog.example` to `93.184.216.34` and HTTPX MockTransport. The simulated upstream HTML contained a navigation element and an article. The output below is condensed.
+
+```text
+POST /posts {"url":"https://blog.example/article"}
+-> 201 {"id":1,"markdown":"Faster pages\n\nCompress images.","source_url":"https://blog.example/article"}
+
+App reopened on the same SQLite file, upstream switched to 503
+POST /posts {"url":"https://blog.example/article"} -> 502 Could not fetch article text
+POST /posts {"url":"https://127.0.0.1/"} -> 422 URL must resolve only to public addresses
+POST /posts with /large returning text/plain (1 MiB + 1 byte) -> 502 Article exceeds the size limit
+POST /posts with both url and markdown -> 422
+GET /posts/1 -> 200 {"id":1,"markdown":"Faster pages\n\nCompress images.","source_url":"https://blog.example/article"}
+Upstream requests during GET: 0
+Total posts: 1
+```
+
+The [offline importer tests](tests/test_ingest.py) reproduce persistence after an upstream failure and app reopen, destination rejection, streamed body limits and validation. The checks below ran on `5fefbfc`. The full suite also checks the existing Markdown API.
+
+```text
+> uv lock --check
+Resolved 27 packages in 4ms
+> uv run python -m pytest -q tests/test_ingest.py
+........................                                                 [100%]
+24 passed in 4.10s
+> uv run python -m pytest -q
+..................................                                       [100%]
+34 passed in 6.14s
+```
+
+Codex also verified the schema upgrade using a temporary copy of the Step 02 demo database. Both existing rows retained their IDs, exact text and seed keys after the upgrade and two seed runs.
+
+A separate draft smoke check returned `201` for `https://example.com`. A live import attempt on `d7e27e2` for the HTTPX guide returned `504`. The live retry on `245c21e` returned `201`. The stored result contained 13,517 characters and the heading “Streaming Responses”. After reopening the temporary SQLite file, `GET /posts/1` returned identical JSON. [HTTPX QuickStart](https://www.python-httpx.org/quickstart/)
+
+R1 still needs draft generation from stored articles with networking disabled.
 
 ## Preparation checks
 

@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 02](PLAN.md#step-02-store-markdown) provides Markdown storage, a local API and a sample seed. URL import, campaign generation and publishing are planned.
+> **Current implementation.** [Step 03](PLAN.md#step-03-import-a-blog-url) adds public HTTPS article imports to the local API alongside Markdown storage and the sample seed. Campaign generation and publishing are planned.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -61,6 +61,10 @@ uv run python -m studio.seed
 ```
 
 Open [FastAPI’s interactive docs](http://127.0.0.1:8000/docs). Use **Try it out** on `GET /posts/{id}` and enter the seed ID, or use `POST /posts` with JSON such as `{"markdown":"# My article"}`. A successful create returns `201` with the post ID and original Markdown. Blank Markdown returns `422`.
+
+To import an article, send `{"url":"https://your-public-blog.example/article"}` with your public HTTPS URL. Send exactly one nonblank field. A successful import returns `201` with `id`, `markdown` (the extracted text) and `source_url`. `GET /posts/{id}` reads the stored text from SQLite after a restart or upstream outage.
+
+Imports accept HTML, plain text and Markdown, up to 1 MiB of uncompressed data. DNS and the HTTP exchange share a 10-second deadline. HTML extraction prefers article text and then main content or the page body. Pages that need JavaScript, redirects or compressed responses are unsupported. Invalid input or a nonpublic destination returns `422`, a failed fetch or unsupported response returns `502`, and a timeout returns `504`.
 
 **Run the offline tests** in the second terminal. They use temporary databases and skip live publishing.
 
