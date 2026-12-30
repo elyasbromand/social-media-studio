@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from studio.posts import StoredVariant, Variant, validate_text
+from studio.slots import has_active_slot
 
 router = APIRouter(prefix="/variants", tags=["Review"])
 VariantId = Annotated[int, Path(ge=-(2**63), lt=2**63)]
@@ -50,6 +51,8 @@ def _review(
         variant = session.get(Variant, variant_id)
         if variant is None:
             raise HTTPException(404, "Variant not found")
+        if action in ("edit", "reopen") and has_active_slot(session, variant_id):
+            raise HTTPException(409, "An active slot locks this variant")
 
         if action == "edit":
             if variant.status == "published":

@@ -8,6 +8,7 @@ from studio.db import open_database
 from studio.posts import router
 from studio.profiles import configured_profiles
 from studio.review import router as review_router
+from studio.slots import router as slots_router
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
@@ -24,4 +25,5 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="Social Media Studio", lifespan=lifespan)
     app.include_router(router)
     app.include_router(review_router)
+    app.include_router(slots_router)
     return app
