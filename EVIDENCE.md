@@ -10,7 +10,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | --- | --- | --- | --- | --- |
 | R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
-| R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | [Partial — review](#step-05-review) |
+| R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Partial · [Review](#step-05-review) and [booking](#step-06-booking) passed. Publication pending. |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
 | R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
@@ -24,7 +24,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | --- | --- | --- | --- |
 | P1 | Sample post ID, configured profiles and passing validation results per draft | R1, R2 | [Passed](#step-04-generation-and-validation) |
 | P2 | Request with three X hashtags, named validation error and no new review row | R2 | [Passed](#step-04-generation-and-validation) |
-| P3 | Unapproved request, HTTP status and explanation, then successful approved booking | R3 | Pending |
+| P3 | Unapproved request, HTTP status and explanation, then successful approved booking | R3 | [Passed offline](#step-06-booking) |
 | P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | Pending |
 | P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | Pending |
 | P6 | Only `TELEGRAM_PUBLISHER` changes from `telegram` to `mock_x`. Show same campaign, same text, new approved slot, local preview and unchanged live count. | R4 | Pending |
@@ -174,6 +174,28 @@ Two independent reviewers accepted Step 05. The first reported 8 passed in 2.95s
 The second reviewer ran a separate concurrency probe. For each fresh revision 1 draft, send a text-changing PATCH and POST to its approve endpoint with `?revision=1`. Force each order once, then race the requests on 30 more drafts. In 20 edit-first runs, approval returned 409. In 12 approval-first runs, approval returned 200. Every edit returned 200. GET and SQLite both showed the changed text at revision 2 in draft status for all 32 variants.
 
 The transition tests seed published state directly in SQLite. Slot locking, real receipts and final publication remain unverified until scheduling and delivery exist.
+
+## Step 06 booking
+
+2026-12-31 · R3 (partial), P3 · [Step 06 implementation](https://github.com/elyasbromand/social-media-studio/commit/b5d557ceba40b95b8fd0c687972f6f43556f40f9). FastAPI TestClient, fresh SQLite file and `STUDIO_PROFILES=x,linkedin`. Send `{"markdown":"Compress images."}` to `POST /posts`, then call `POST /posts/1/generate`. For each booking below, POST to `/variants/{id}/slots` with `{"due_at":"2099-06-01T08:00:00Z"}` unless otherwise specified.
+
+| Action | Observed result |
+| --- | --- |
+| Book draft 1 | 409 Approval required before booking a draft variant |
+| POST /variants/2/reject, then book 2 | 409 Approval required before booking a rejected variant |
+| GET /slots | Empty list |
+| POST /variants/1/approve, then book 1 | 201 slot 1, revision 1, destination `local:mock_x`, random_id `-2913803101451498799` |
+| Book 1 at `2099-06-01T12:30:00+04:30` | 200 same slot and random_id |
+| GET /slots, then PATCH /variants/1 with `{"text":"Changed"}` | One calendar row, edit blocked with 409 |
+
+```text
+uv run python -m pytest -q tests/test_slots.py --basetemp=.pytest_cache/step06-focus --tb=short
+12 passed in 5.39s
+uv run python -m pytest -q --basetemp=.pytest_cache/step06-suite --tb=short
+83 passed in 8.72s
+```
+
+Both independent reviewers ran their own offline checks. Each observed one creation and eleven replays for twelve equivalent bookings, and one creation and eleven conflicts for twelve different times on one variant. Across 36 booking versus edit races, neither reviewer found an inconsistent snapshot. Forced ID collision exhaustion returned 503 without a partial booking. No worker ran or sent a message. Final publication remains unverified.
 
 ## Preparation checks
 

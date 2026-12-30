@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 05](PLAN.md#step-05-review-a-variant) adds editing, approval, rejection and reopening to offline draft generation. Scheduling and publishing are planned.
+> **Current implementation.** [Step 06](PLAN.md#step-06-book-a-slot) adds approval-gated bookings and a local calendar. Slots stay active until a future delivery worker completes them. Nothing is sent.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -78,7 +78,7 @@ Set `STUDIO_DB_PATH` to select the SQLite file for both the API and the seed. St
 
 ### Try a campaign locally
 
-Steps 1 through 3 work today. Studio generates X and LinkedIn drafts by default. To include Telegram, set `STUDIO_PROFILES=x,linkedin,telegram` in the environment or root `.env` and restart. Drafting needs no tokens. Templates use excerpts, keep simple Markdown link labels and omit bare HTTP and HTTPS links. A source with no remaining text returns `422`. Check the wording before review.
+Studio generates X and LinkedIn drafts by default. To include Telegram, set `STUDIO_PROFILES=x,linkedin,telegram` in the environment or root `.env` and restart. Drafting needs no tokens. Templates use excerpts, keep simple Markdown link labels and omit bare HTTP and HTTPS links. A source with no remaining text returns `422`. Check the wording before review.
 
 To supply your own draft, call `POST /posts/{id}/variants` with `{"platform":"x","text":"Smaller images helped our pages load faster."}` before generation. A valid submission returns `201`. A second valid draft for the same platform returns `409`. A profile violation returns `422` with the platform, rule, limit and actual value. Generation fills missing platforms and preserves existing drafts, revisions and statuses.
 
@@ -86,7 +86,9 @@ To supply your own draft, call `POST /posts/{id}/variants` with `{"platform":"x"
 2. **Generate.** Call `POST /posts/{id}/generate`. `GET /posts/{id}` should show two different drafts and their variant IDs. The [profile table](docs/system-design.md#profiles) explains the differences.
 3. **Review.** Use `PATCH /variants/{id}` with `{"text":"Smaller images made our pages faster. #Web"}` on the X draft. Use the returned revision number in `POST /variants/{id}/approve?revision=2` for X and the original revision in `POST /variants/{id}/reject?revision=1` for LinkedIn. Only drafts can receive a decision. Including the optional revision prevents a stale decision (`409`). Omitting it acts on the current draft. A changed edit increments the revision and resets approval or rejection. Unchanged trimmed text preserves the decision. A published variant must first use `POST /variants/{id}/reopen` to start a fresh draft revision.
 4. **Schedule.** Call `POST /variants/{id}/slots` for X with `{"due_at":"<future UTC timestamp>"}`. Generate the value in PowerShell with `[DateTime]::UtcNow.AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")`. Copy the output into the JSON string.
-5. **Inspect.** Find the slot in `GET /slots`. After it runs, open `GET /history?slot_id={slot_id}` and follow the preview link. Repeating the same booking should resolve to the existing slot.
+5. **Inspect.** Find the slot in `GET /slots`, ordered by UTC time. The first booking returns `201`. Repeat it with the same instant in another offset to receive the saved slot and delivery ID with `200`. Studio discards fractional seconds. A new booking needs a future UTC second. Drafts, rejected variants, edits to booked variants and attempts to book a second active time return `409`.
+
+X and LinkedIn use local destinations. Telegram bookings use `TELEGRAM_PUBLISHER=mock_x` by default. Live bookings require a verified bot and channel and remain unavailable until the Telegram integration. History and previews are planned.
 
 ## Telegram setup
 
