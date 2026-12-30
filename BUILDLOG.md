@@ -62,6 +62,14 @@ The [demo and offline tests](EVIDENCE.md#step-05-review) cover invalid edits, pe
 
 **Independent review.** Two evaluators passed code quality, defensive security and functionality with no blockers. Both reran the eight review tests. The second also reran the full suite and checked 32 edit and approval races. The race check was a separate probe, not a permanent test.
 
+## 2026-12-31 · Step 06 booking and calendar ([b5d557c](https://github.com/elyasbromand/social-media-studio/commit/b5d557ceba40b95b8fd0c687972f6f43556f40f9))
+
+Codex added booking and calendar routes, SQLite uniqueness constraints and an edit lock for active slots. A booking transaction checks for an existing variant and UTC second before checking approval and time. It freezes the approved revision, text, destination and send options with one signed 64-bit delivery ID. Live Telegram bookings remain disabled until the worker can verify the bot and peer.
+
+Two evaluators independently assessed security, functionality and code style. Both accepted the implementation without blockers. They designed their own offline checks without consulting the implementation tests or prior results. The [demo and verification record](EVIDENCE.md#step-06-booking) covers approval, replay, conflicts and concurrent edits.
+
+Two optional improvements remain. The review and booking routes duplicate the variant ID type, and JavaScript clients can lose precision when parsing large numeric delivery IDs. SQLite stores the full signed value.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
