@@ -10,7 +10,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | --- | --- | --- | --- | --- |
 | R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
-| R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Pending |
+| R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | [Partial — review](#step-05-review) |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
 | R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
@@ -148,6 +148,32 @@ uv run python -m pytest -q tests/test_profiles.py --basetemp=.pytest_cache/revie
 uv run python -m pytest -q --basetemp=.pytest_cache/review04-full --tb=short
 63 passed in 5.50s
 ```
+
+## Step 05 review
+
+2026-12-31 · R3 (partial) · [Step 05 implementation](https://github.com/elyasbromand/social-media-studio/commit/45090d136dc64e6c06a8f5acc8ada562f3db2a02). FastAPI TestClient, fresh SQLite file, `STUDIO_PROFILES=x,linkedin`. Create a post with `{"markdown":"# Speed\nCompress images."}` and call `POST /posts/1/generate`. These are the observed results with response fields abbreviated.
+
+| Request | Result |
+| --- | --- |
+| POST /variants/1/approve?revision=1 | 200 approved, revision 1 |
+| PATCH /variants/1 with `{"text":"Try #one #two #three"}` | 422 hashtag_count, limit 2, actual 3 |
+| GET /posts/1 | 200 original X text still approved, revision 1 |
+| PATCH /variants/1 with `{"text":"Smaller files."}` | 200 draft, revision 2 |
+| POST /variants/1/approve?revision=1 | 409 Revision changed. Review the current text first |
+| POST /variants/2/reject | 200 rejected, revision 1 |
+
+```text
+uv run python -m pytest -q tests/test_review.py --basetemp=.pytest_cache/step05-focused --tb=short
+8 passed in 2.70s
+uv run python -m pytest -q --basetemp=.pytest_cache/step05-suite --tb=short
+71 passed in 6.48s
+```
+
+Two independent reviewers accepted Step 05. The first reported 8 passed in 2.95s. The second reported 8 passed in 3.81s with one pytest cache permission warning and 71 passed in 6.63s for the full suite. Both used the local virtual environment because the uv cache was inaccessible.
+
+The second reviewer ran a separate concurrency probe. For each fresh revision 1 draft, send a text-changing PATCH and POST to its approve endpoint with `?revision=1`. Force each order once, then race the requests on 30 more drafts. In 20 edit-first runs, approval returned 409. In 12 approval-first runs, approval returned 200. Every edit returned 200. GET and SQLite both showed the changed text at revision 2 in draft status for all 32 variants.
+
+The transition tests seed published state directly in SQLite. Slot locking, real receipts and final publication remain unverified until scheduling and delivery exist.
 
 ## Preparation checks
 
