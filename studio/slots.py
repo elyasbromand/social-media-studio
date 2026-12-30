@@ -1,18 +1,17 @@
-import os
 import re
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated
 
-from dotenv import dotenv_values
 from fastapi import APIRouter, HTTPException, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import JSON, ForeignKey, Index, UniqueConstraint, select, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from studio.db import PROJECT_ROOT, Base
+from studio.db import Base
 from studio.posts import Variant
+from studio.publishers.registry import booking_publisher
 
 router = APIRouter(tags=["Calendar"])
 VariantId = Annotated[int, Path(ge=-(2**63), lt=2**63)]
@@ -80,21 +79,6 @@ def has_active_slot(session: Session, variant_id: int) -> bool:
     return session.scalar(select(Slot.id).where(Slot.variant_id == variant_id, Slot.active)) is not None
 
 
-def _publisher(platform: str) -> str:
-    if platform in ("x", "linkedin"):
-        return f"mock_{platform}"
-    if platform == "telegram":
-        publisher = os.environ.get("TELEGRAM_PUBLISHER")
-        if publisher is None:
-            publisher = dotenv_values(PROJECT_ROOT / ".env").get("TELEGRAM_PUBLISHER", "mock_x")
-        if publisher == "mock_x":
-            return publisher
-        # Only a future worker can supply verified numeric bot and peer IDs.
-        if publisher == "telegram":
-            raise HTTPException(409, "Telegram booking requires a verified bot and channel")
-    raise HTTPException(409, "No supported publisher configured for this platform")
-
-
 @router.post("/variants/{id}/slots", status_code=201, responses={200: {"model": StoredSlot}})
 def book_slot(id: VariantId, body: Booking, request: Request, response: Response) -> StoredSlot:
     with Session(request.app.state.engine) as session, session.begin():
@@ -117,7 +101,10 @@ def book_slot(id: VariantId, body: Booking, request: Request, response: Response
         if has_active_slot(session, id):
             raise HTTPException(409, "This variant already has an active slot")
 
-        publisher = _publisher(variant.platform)
+        try:
+            publisher = booking_publisher(variant.platform)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         booking = (
             insert(Slot)
             .values(
