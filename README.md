@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 06](PLAN.md#step-06-book-a-slot) adds approval-gated bookings and a local calendar. Slots stay active until a future delivery worker completes them. Nothing is sent.
+> **Current implementation.** [Step 07](PLAN.md#step-07-preview-two-publishers) adds local X and LinkedIn previews for booked slots. Previewing leaves the slot active and sends nothing externally.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -88,7 +88,17 @@ To supply your own draft, call `POST /posts/{id}/variants` with `{"platform":"x"
 4. **Schedule.** Call `POST /variants/{id}/slots` for X with `{"due_at":"<future UTC timestamp>"}`. Generate the value in PowerShell with `[DateTime]::UtcNow.AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")`. Copy the output into the JSON string.
 5. **Inspect.** Find the slot in `GET /slots`, ordered by UTC time. The first booking returns `201`. Repeat it with the same instant in another offset to receive the saved slot and delivery ID with `200`. Studio discards fractional seconds. A new booking needs a future UTC second. Drafts, rejected variants, edits to booked variants and attempts to book a second active time return `409`.
 
-X and LinkedIn use local destinations. Telegram bookings use `TELEGRAM_PUBLISHER=mock_x` by default. Live bookings require a verified bot and channel and remain unavailable until the Telegram integration. History and previews are planned.
+X and LinkedIn use local destinations. Telegram bookings use `TELEGRAM_PUBLISHER=mock_x` by default and retain their Telegram text. Live bookings require a verified bot and channel and remain unavailable until the Telegram integration.
+
+### Preview a booked slot
+
+With Studio running, use a second terminal in the repository root with the same database settings. Replace `1` with a slot ID from `GET /slots`.
+
+```sh
+uv run python -m studio.publishers.preview 1
+```
+
+Open the printed path at `http://127.0.0.1:8000`, for example [the first preview](http://127.0.0.1:8000/previews/1). The JSON shows the exact booked text, profile, destination and delivery key. Repeating the command returns the same path. Previewing is available before the due time. Automatic delivery and attempt history are planned.
 
 ## Telegram setup
 

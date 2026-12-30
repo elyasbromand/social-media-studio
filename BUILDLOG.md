@@ -70,6 +70,12 @@ Two evaluators independently assessed security, functionality and code style. Bo
 
 Two optional improvements remain. The review and booking routes duplicate the variant ID type, and JavaScript clients can lose precision when parsing large numeric delivery IDs. SQLite stores the full signed value.
 
+## 2026-12-31 · Step 07 local publishers ([cbd7618](https://github.com/elyasbromand/social-media-studio/commit/cbd761882db0e5331abb799f11c91cb7ce74f145))
+
+Codex implemented the asynchronous publisher contract, registry, two local adapters, read-only preview API and preview command. The registry resolves configuration when booking. Previewing uses the saved route and checks the payload against the slot before recording it. [Demo and offline results](EVIDENCE.md#step-07-local-previews)
+
+Two reviewers independently passed security, functionality and code style using their own offline checks. Neither consulted the implementation tests or prior results. One reviewer found that importing only the registry before opening SQLite can raise `NoReferencedTableError` because the slot model has not loaded. The API and preview command load it correctly. Check model registration when introducing the worker. Other optional improvements include centralizing the CLI's local publisher list and showing concise validation errors.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.

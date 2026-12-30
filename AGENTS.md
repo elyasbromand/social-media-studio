@@ -10,7 +10,7 @@ Work on one requested step. Read its linked section and the matching test first.
 | [04](PLAN.md#step-04-generate-and-validate) · Templates and rules | [Profiles](docs/system-design.md#profiles) | `studio/{generate,profiles,posts,main}.py`, `tests/test_profiles.py` |
 | [05](PLAN.md#step-05-review-a-variant) · Approval and edits | [States](docs/system-design.md#approval-and-edits) | `studio/{review,main,posts}.py`, `tests/test_review.py` |
 | [06](PLAN.md#step-06-book-a-slot) · Calendar | [Slots](docs/system-design.md#state-and-storage) | `studio/{slots,main,review}.py`, `tests/test_slots.py` |
-| [07](PLAN.md#step-07-preview-two-publishers) · Mocks and routing | [Interface](docs/system-design.md#api-and-delivery), [adapters](docs/system-design.md#publisher-adapters) | `studio/publishers/{base,registry,mock_x,mock_linkedin}.py`, `tests/test_publishers.py` |
+| [07](PLAN.md#step-07-preview-two-publishers) · Mocks and routing | [Interface](docs/system-design.md#api-and-delivery), [adapters](docs/system-design.md#publisher-adapters) | `studio/publishers/{base,registry,local,mock_x,mock_linkedin,preview}.py`, `studio/{main,slots}.py`, `tests/test_publishers.py` |
 | [08](PLAN.md#step-08-make-retries-safe) · Delivery | [Recovery](PLAN.md#recovery-cases) | `studio/delivery.py`, `tests/test_delivery.py` |
 | [09](PLAN.md#step-09-publish-to-telegram) · Telegram MTProto | [Protocol](docs/telegram.md), [setup](README.md#telegram-setup), `.env.example` | `studio/publishers/telegram.py`, `tests/test_telegram.py` |
 | [10](PLAN.md#step-10-run-the-worker) · Scheduling and history | [API](docs/system-design.md#api-and-delivery) | `studio/{__main__,worker,history}.py`, `tests/test_worker.py` |
