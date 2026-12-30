@@ -6,11 +6,13 @@ from fastapi import FastAPI
 
 from studio.db import open_database
 from studio.posts import router
+from studio.profiles import configured_profiles
 
 
 def create_app(db_path: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.profiles = configured_profiles()
         engine = open_database(db_path)
         app.state.engine = engine
         try:

@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 03](PLAN.md#step-03-import-a-blog-url) adds public HTTPS article imports to the local API alongside Markdown storage and the sample seed. Campaign generation and publishing are planned.
+> **Current implementation.** [Step 04](PLAN.md#step-04-generate-and-validate) generates and validates drafts offline from saved Markdown or imported articles. Review, scheduling and publishing are planned.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -77,6 +77,10 @@ uv run python -m pytest -q
 Set `STUDIO_DB_PATH` to select the SQLite file for both the API and the seed. Studio reads it from the process environment first and then the optional repository-root `.env` file. Relative paths resolve from the repository root. [Example settings](.env.example)
 
 ### Try a campaign locally
+
+Steps 1 and 2 work today. Studio generates X and LinkedIn drafts by default. To include Telegram, set `STUDIO_PROFILES=x,linkedin,telegram` in the environment or root `.env` and restart. Drafting needs no tokens. Templates use excerpts, keep simple Markdown link labels and omit bare HTTP and HTTPS links. A source with no remaining text returns `422`. Check the wording before review.
+
+To supply your own draft, call `POST /posts/{id}/variants` with `{"platform":"x","text":"Smaller images helped our pages load faster."}` before generation. A valid submission returns `201`. A second valid draft for the same platform returns `409`. A profile violation returns `422` with the platform, rule, limit and actual value. Generation fills missing platforms and preserves existing drafts, revisions and statuses.
 
 1. **Store.** Use the seeded ID or call `POST /posts` with `{"markdown":"# Faster pages\nWe cut load time by compressing images."}`. An alternative request takes just `{"url":"https://your-public-blog.example/article"}` with a real public HTTPS article URL substituted.
 2. **Generate.** Call `POST /posts/{id}/generate`. `GET /posts/{id}` should show two different drafts and their variant IDs. The [profile table](docs/system-design.md#profiles) explains the differences.

@@ -42,6 +42,18 @@ The previous setup assumed a fixed Linux path for the Telegram session. The revi
 
 **Checks and limits.** The 24 importer tests and all 34 application tests passed offline. The demo saved one post and retrieved it after an upstream outage and app reopen. Invalid requests left the row count at one. Extraction uses the supplied HTML and supports common text encodings. Client-rendered content, redirects and compressed responses are unsupported. Draft generation is still required for R1. [URL import evidence](EVIDENCE.md#r1-url-import)
 
+## 2026-12-31 · Step 04 generation and validation
+
+**AI assistance.** Codex recovered the application files, tests and router changes from a local checkpoint on top of `a5a6ca1` and completed [Step 04 in 75a5f7e](https://github.com/elyasbromand/social-media-studio/commit/75a5f7e4bd38f893e6dc97b8eb35959029f3f896). The templates read saved text, and generated and manual candidates share one validator. A unique post/platform pair and conflict-safe inserts preserve existing revisions.
+
+**Corrections.** The recovered template treated soft line breaks as paragraph breaks and could discard the beginning of a wrapped sentence on X. It also supplied placeholder text for an empty image. Codex joined wrapped lines, kept headings separate and routed empty excerpts through the nonblank check. Regression tests cover both cases. Windows denied access to pytest's default temporary directory, so the successful runs used worktree-local temporary databases.
+
+**Checks and limits.** [Offline demo and test output](EVIDENCE.md#step-04-generation-and-validation) cover reopening SQLite, blocking network access, simultaneous generation, profile boundaries and rollback. The approval preservation test sets the reviewed state directly in SQLite. Step 05 will add editing and review endpoints.
+
+**Independent review.** The evaluator passed quality and security but reproduced a Telegram validation error. A decomposed accent split a five-letter uppercase word and allowed it to be saved. Codex made generation and validation share a word scanner that keeps combining marks with their letters while preserving code-point length checks. Review also found that hashtag cleanup corrupted URL fragments. Templates now omit bare HTTP and HTTPS links before processing text. [Regression checks](EVIDENCE.md#step-04-generation-and-validation) cover both findings.
+
+**Recheck.** A second evaluator reran all 29 profile tests and passed code quality, defensive security and functionality. One optional cleanup remains. Removing an angle-bracketed Markdown autolink can leave `<>` in the draft.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
