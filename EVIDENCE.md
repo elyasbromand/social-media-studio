@@ -11,7 +11,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
 | R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Partial · [Review](#step-05-review) and [booking](#step-06-booking) passed. Publication pending. |
-| R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
+| R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | [Partial — local previews](#step-07-local-previews) |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
 | R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
 | R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | Pending |
@@ -196,6 +196,30 @@ uv run python -m pytest -q --basetemp=.pytest_cache/step06-suite --tb=short
 ```
 
 Both independent reviewers ran their own offline checks. Each observed one creation and eleven replays for twelve equivalent bookings, and one creation and eleven conflicts for twelve different times on one variant. Across 36 booking versus edit races, neither reviewer found an inconsistent snapshot. Forced ID collision exhaustion returned 503 without a partial booking. No worker ran or sent a message. Final publication remains unverified.
+
+## Step 07 local previews
+
+2026-12-31 · R4 (partial) · [Step 07 implementation](https://github.com/elyasbromand/social-media-studio/commit/cbd761882db0e5331abb799f11c91cb7ce74f145). The demo used a temporary SQLite database with `STUDIO_PROFILES=x,linkedin,telegram` and `TELEGRAM_PUBLISHER=mock_x`. Create a post with `{"markdown":"# Faster pages\nCompress images."}`, generate the variants, approve each and book each for `2099-06-01T08:00:00Z`.
+
+Run `uv run python -m studio.publishers.preview 1` twice, then repeat for slot IDs 2 and 3. GET each returned path and compare the text and delivery ID with the booking. The demo ran the module in separate Python processes and observed these results.
+
+```text
+x mock_x /previews/1 'Quick read — Compress images.'
+linkedin mock_linkedin /previews/2 'Takeaway — Faster pages\n\nCompress images.'
+telegram mock_x /previews/3 'From the blog — Faster pages\n\nCompress images.'
+active slots 3
+```
+
+Each replay returned the same preview path. The focused tests ran before adding the CLI. The full suite ran again with the CLI in place.
+
+```text
+uv run python -m pytest -q tests/test_publishers.py --basetemp=.pytest_cache/step07-focus --tb=short
+5 passed in 5.05s
+uv run python -m pytest -q --basetemp=.pytest_cache/step07-pr-final --tb=short
+88 passed in 9.91s
+```
+
+Both independent reviewers observed one preview per booking under twelve concurrent calls and stable receipts after reopening SQLite. A 617-character Telegram draft retained its text through the X mock. No network sends occurred. Live Telegram delivery and the live-to-mock swap remain pending.
 
 ## Preparation checks
 
