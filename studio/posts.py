@@ -114,7 +114,7 @@ def generate_variants(id: PostId, request: Request) -> list[StoredVariant]:
         existing = {variant.platform for variant in _variants_for_post(session, id)}
         for platform in platforms:
             if platform not in existing:
-                text = _validate_text(platform, draft_text(platform, post.markdown))
+                text = validate_text(platform, draft_text(platform, post.markdown))
                 session.execute(_insert_variant(id, platform, text))
         variants = {variant.platform: variant for variant in _variants_for_post(session, id)}
         result = [StoredVariant.model_validate(variants[platform]) for platform in platforms]
@@ -126,7 +126,7 @@ def generate_variants(id: PostId, request: Request) -> list[StoredVariant]:
 def create_variant(id: PostId, body: CreateVariant, request: Request) -> StoredVariant:
     with Session(request.app.state.engine) as session:
         _get_post(session, id)
-        text = _validate_text(body.platform, body.text)
+        text = validate_text(body.platform, body.text)
         variant = session.scalars(_insert_variant(id, body.platform, text).returning(Variant)).one_or_none()
         if variant is None:
             raise HTTPException(status_code=409, detail="Variant already exists for this platform")
@@ -154,7 +154,7 @@ def _insert_variant(id: int, platform: str, text: str):
     )
 
 
-def _validate_text(platform: str, text: str) -> str:
+def validate_text(platform: str, text: str) -> str:
     try:
         return validate_candidate(platform, text)
     except ProfileViolation as exc:
