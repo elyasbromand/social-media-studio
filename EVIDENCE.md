@@ -8,8 +8,8 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 
 | ID | Requirement | Step | Proof to capture | Status |
 | --- | --- | --- | --- | --- |
-| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Partial ([Markdown](#r1-markdown-storage), [URL](#r1-url-import)) |
-| R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | Pending |
+| R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
+| R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
 | R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Pending |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | Pending |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
@@ -22,8 +22,8 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 
 | Probe | Evidence to attach from the actual run | Covers | Result |
 | --- | --- | --- | --- |
-| P1 | Sample post ID, configured profiles and passing validation results per draft | R1, R2 | Pending |
-| P2 | Request with three X hashtags, named validation error and no new review row | R2 | Pending |
+| P1 | Sample post ID, configured profiles and passing validation results per draft | R1, R2 | [Passed](#step-04-generation-and-validation) |
+| P2 | Request with three X hashtags, named validation error and no new review row | R2 | [Passed](#step-04-generation-and-validation) |
 | P3 | Unapproved request, HTTP status and explanation, then successful approved booking | R3 | Pending |
 | P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | Pending |
 | P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | Pending |
@@ -107,6 +107,47 @@ Codex also verified the schema upgrade using a temporary copy of the Step 02 dem
 A separate draft smoke check returned `201` for `https://example.com`. A live import attempt on `d7e27e2` for the HTTPX guide returned `504`. The live retry on `245c21e` returned `201`. The stored result contained 13,517 characters and the heading “Streaming Responses”. After reopening the temporary SQLite file, `GET /posts/1` returned identical JSON. [HTTPX QuickStart](https://www.python-httpx.org/quickstart/)
 
 R1 still needs draft generation from stored articles with networking disabled.
+
+## Step 04 generation and validation
+
+2026-12-31 · R1, R2, P1, P2 · [Step 04 implementation](https://github.com/elyasbromand/social-media-studio/commit/75a5f7e4bd38f893e6dc97b8eb35959029f3f896) · FastAPI TestClient and temporary SQLite. Run with fresh temporary directories.
+
+```text
+uv run python -m pytest -q tests/test_profiles.py --basetemp=.pytest_cache/step04-profiles --tb=short
+22 passed in 2.33s
+uv run python -m pytest -q --basetemp=.pytest_cache/step04-suite --tb=short
+56 passed in 6.82s
+```
+
+The demo used `STUDIO_PROFILES=x,linkedin,telegram`. Two requests to `POST /posts` saved Markdown (`# Faster pages\nWe cut load time by compressing images.`) as ID 1 and a simulated import from `https://blog.example/article` as ID 2. The mock returned `Faster pages\n\nCompressing images reduced load time.`. After reopening the app, DNS and outbound socket connections were blocked. The automated equivalent is `test_generation_reads_saved_content_offline`.
+
+Before generation, `POST /posts/2/variants` with `{"platform":"x","text":"Try this #one #two #three"}` returned the following error. `GET /posts/2` still showed zero variants.
+
+```text
+422 {"detail":{"platform":"x","rule":"hashtag_count","limit":2,"actual":3}}
+```
+
+Calling `POST /posts/{id}/generate` twice for each ID returned identical results. Each row below passed the shared validator. Columns show post ID, variant ID, platform and text.
+
+```text
+1 1 x 'Quick read — We cut load time by compressing images.'
+1 2 linkedin 'Takeaway — Faster pages\n\nWe cut load time by compressing images.'
+1 3 telegram 'From the blog — Faster pages\n\nWe cut load time by compressing images.'
+2 4 x 'Quick read — Compressing images reduced load time.'
+2 5 linkedin 'Takeaway — Faster pages\n\nCompressing images reduced load time.'
+2 6 telegram 'From the blog — Faster pages\n\nCompressing images reduced load time.'
+```
+
+The profile tests cover Unicode at each limit and one character over, hashtag boundaries, tone failures, and rollback when the second generated draft fails. No external publishing was attempted.
+
+After independent review, the Telegram API rejected both `ÉCOLE` and `E\u0301COLE` with `422 all_caps_word` and no stored variant. Generation converted both to sentence case. The tests also cover a noncomposing accent, separate code-point and letter counts, and removal of bare URLs with fragments across all three templates.
+
+```text
+uv run python -m pytest -q tests/test_profiles.py --basetemp=.pytest_cache/review04-focus --tb=short
+29 passed in 4.03s
+uv run python -m pytest -q --basetemp=.pytest_cache/review04-full --tb=short
+63 passed in 5.50s
+```
 
 ## Preparation checks
 
