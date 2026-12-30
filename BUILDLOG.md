@@ -54,6 +54,14 @@ The previous setup assumed a fixed Linux path for the Telegram session. The revi
 
 **Recheck.** A second evaluator reran all 29 profile tests and passed code quality, defensive security and functionality. One optional cleanup remains. Removing an angle-bracketed Markdown autolink can leave `<>` in the draft.
 
+## 2026-12-31 · Step 05 variant review ([45090d1](https://github.com/elyasbromand/social-media-studio/commit/45090d136dc64e6c06a8f5acc8ada562f3db2a02))
+
+Codex implemented edit, approve, reject and reopen operations and shared the existing profile validation and HTTP errors with edits. SQLite takes a write lock before reading the variant so competing approve and reject requests produce one decision and one conflict. The optional revision check lets clients reject stale decisions while keeping the planned bodyless calls available.
+
+The [demo and offline tests](EVIDENCE.md#step-05-review) cover invalid edits, persisted decisions, concurrent requests and a simulated published variant. Reopening only updates the variant. No receipt or slot tables exist yet.
+
+**Independent review.** Two evaluators passed code quality, defensive security and functionality with no blockers. Both reran the eight review tests. The second also reran the full suite and checked 32 edit and approval races. The race check was a separate probe, not a permanent test.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
