@@ -9,6 +9,7 @@ dependencies = [
     "pydantic>=2",
     "python-dotenv>=1",
     "sqlalchemy>=2",
+    "telethon==1.46.0",
     "uvicorn>=0.34",
 ]
 

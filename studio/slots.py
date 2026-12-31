@@ -4,14 +4,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Request, Response
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_serializer, field_validator
 from sqlalchemy import JSON, ForeignKey, Index, UniqueConstraint, select, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from studio.db import Base
 from studio.posts import Variant
-from studio.publishers.registry import booking_publisher
+from studio.publishers.registry import booking_route, freeze_booking
 
 router = APIRouter(tags=["Calendar"])
 VariantId = Annotated[int, Path(ge=-(2**63), lt=2**63)]
@@ -71,8 +71,14 @@ class StoredSlot(BaseModel):
     text: str
     publisher: str
     destination: str
+    bot_id: int | None
+    peer_id: int | None
     send_options: dict
     random_id: int
+
+    @field_serializer("random_id")
+    def serialize_random_id(self, value: int) -> str:
+        return str(value)
 
 
 def has_active_slot(session: Session, variant_id: int) -> bool:
@@ -102,15 +108,14 @@ def book_slot(id: VariantId, body: Booking, request: Request, response: Response
             raise HTTPException(409, "This variant already has an active slot")
 
         try:
-            publisher = booking_publisher(variant.platform)
+            route = booking_route(session, variant.platform)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         booking = (
             insert(Slot)
             .values(
                 variant_id=id, due_at_utc=body.due_at, revision=variant.revision,
-                platform=variant.platform, text=variant.text, publisher=publisher,
-                destination=f"local:{publisher}", send_options={},
+                platform=variant.platform, text=variant.text, **route,
             )
             .on_conflict_do_nothing(index_elements=["random_id"])
             .returning(Slot)
@@ -119,6 +124,7 @@ def book_slot(id: VariantId, body: Booking, request: Request, response: Response
             random_id = int.from_bytes(secrets.token_bytes(8), "little", signed=True)
             slot = session.scalars(booking.values(random_id=random_id)).one_or_none()
             if slot is not None:
+                freeze_booking(session, slot)
                 return StoredSlot.model_validate(slot)
         raise HTTPException(503, "Unable to allocate a unique delivery ID")
 

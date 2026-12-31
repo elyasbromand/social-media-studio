@@ -72,7 +72,8 @@ def test_offline_publisher_contract(campaign, monkeypatch, platform, adapter, te
         assert asyncio.run(replay.publish(delivery)) == receipt
         response = restarted.get(receipt.url)
         assert response.status_code == 200
-        assert response.json() == {"id": receipt.id, "delivery": delivery.model_dump()}
+        assert response.json() == {"id": receipt.id, "delivery": delivery.model_dump(mode="json")}
+        assert response.json()["delivery"]["random_id"] == str(delivery.random_id)
         assert response.json()["delivery"]["text"] == text
         assert restarted.get("/slots").json()[0]["active"] is True
 
