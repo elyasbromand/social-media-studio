@@ -26,19 +26,25 @@ Each platform has a **constraint profile** that Studio checks before saving gene
 | `variants` | One draft per post and profile, with text, revision and status. The four statuses are `draft`, `approved`, `rejected` and `published`. |
 | `slots` | A booking with the approved revision, text, send options, publisher, bot, destination, UTC time and a unique signed 64-bit `random_id`. |
 | `attempts` | Each try, its time, outcome, redacted error and receipt. Only one success is allowed per slot. |
+| `delivery_pauses` | Reason a slot is blocked and whether a late receipt can resolve it. |
+| `apscheduler_jobs` | One recurring scan named `studio.scan-due`. Slots hold the actual publishing schedule. |
 | `mock_posts` | One local preview per delivery key. |
 
 Only an approved revision can have an active slot. Allow one active slot per variant and enforce `UNIQUE(variant_id, due_at_utc)` at UTC second precision. Lock the text while the slot is active. Reopening a published variant creates a new draft revision and preserves earlier slots and attempts.
 
 ### API and delivery
 
-| Action | Planned FastAPI routes |
+| Action | FastAPI routes |
 | --- | --- |
 | Store and retrieve an article | `POST /posts`, `GET /posts/{id}` |
 | Generate drafts or submit a manual candidate | `POST /posts/{id}/generate`, `POST /posts/{id}/variants` |
 | Edit and review | `PATCH /variants/{id}`, `POST /variants/{id}/approve`, `POST /variants/{id}/reject`, `POST /variants/{id}/reopen` |
 | Book a slot and view the calendar | `POST /variants/{id}/slots`, `GET /slots` |
 | Inspect attempts and previews | `GET /history?slot_id={slot_id}`, `GET /previews/{id}` |
+
+After the API initializes SQLite and binds to localhost, the launcher starts one [worker](../studio/worker.py). Only this process opens the [APScheduler job store](https://apscheduler.readthedocs.io/en/3.x/faq.html#how-do-i-share-a-single-job-store-among-one-or-more-worker-processes). It replaces the same scan job on startup and runs it immediately. Future scans run every five seconds, with at most one scan in progress. [Coalescing](https://apscheduler.readthedocs.io/en/3.x/userguide.html#missed-job-executions-and-coalescing) combines missed wake-ups. Each scan reads all eligible bookings in due-time order, including those due during downtime.
+
+[Delivery history](../README.md#inspect-delivery-history) can filter by slot, variant, platform, outcome and pause status. It exposes the scheduled UTC time, attempt and claim times, retry eligibility, safe error, destination IDs and receipt. The raw request payload stays in SQLite.
 
 Every publisher implements the asynchronous method `SocialPublisher.publish(delivery: Delivery) -> Receipt`. The worker claims a due slot, verifies approval and saves the attempt before sending. It passes the frozen text, destination, options and key to the publisher. The receipt contains an ID and a message link or preview path. The worker saves the receipt, then records success and marks the variant published in one transaction. [Retries](#safe-retries) reuse the stored key.
 

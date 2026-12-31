@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 09](PLAN.md#step-09-publish-to-telegram) adds an opt-in, one-shot Telegram worker. The launcher starts the API only. Automatic scheduling and the history endpoint are planned for Step 10.
+> **Current implementation.** [Step 10](PLAN.md#step-10-run-the-worker) starts the API and a separate delivery worker. The worker processes overdue slots on startup and scans every five seconds. [Delivery history](#inspect-delivery-history) shows the attempts and receipts. Telegram defaults to a local preview.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -52,7 +52,7 @@ cd social-media-studio
 uv run python -m studio
 ```
 
-[uv manages the project environment](https://docs.astral.sh/uv/guides/projects/) in `.venv` using `pyproject.toml` and `uv.lock`. The first run may download Python and dependencies. The launcher starts the API on `127.0.0.1:8000`. The API and seed use `data/studio.sqlite3` by default and create its directory on first use.
+[uv manages the project environment](https://docs.astral.sh/uv/guides/projects/) in `.venv` using `pyproject.toml` and `uv.lock`. The first run may download Python and dependencies. The launcher initializes SQLite, starts the API on `127.0.0.1:8000` and starts one worker after the port is bound. The API, worker and seed use `data/studio.sqlite3` by default. Use a trusted local database and run only one launcher per database.
 
 **Seed one article** in a second terminal. The command prints the same sample post ID on repeated runs.
 
@@ -72,7 +72,7 @@ Imports accept HTML, plain text and Markdown, up to 1 MiB of uncompressed data. 
 uv run python -m pytest -q
 ```
 
-**Stop Studio** with Ctrl+C in the first terminal. To resume, run `uv run python -m studio` again and retrieve the same post ID with `GET /posts/{id}`.
+**Stop Studio** with Ctrl+C in the first terminal. Wait for the worker to finish the current delivery and the API to exit. On restart the worker checks SQLite for overdue slots and honors active claims, pauses and retry times. Missed timer ticks collapse into one scan. If a SQLite write lock prevents the scheduler from saving its next run, the worker waits for the active scan to finish and retries startup. An unexpected worker exit stops the API too.
 
 Set `STUDIO_DB_PATH` to select the SQLite file for both the API and the seed. Studio reads it from the process environment first and then the optional repository-root `.env` file. Relative paths resolve from the repository root. [Example settings](.env.example)
 
@@ -98,16 +98,24 @@ With Studio running, use a second terminal in the repository root with the same 
 uv run python -m studio.publishers.preview 1
 ```
 
-Open the printed path at `http://127.0.0.1:8000`, for example [the first preview](http://127.0.0.1:8000/previews/1). The JSON shows the exact booked text, profile, destination and delivery key. Repeating the command returns the same path. Previewing is available before the due time. Automatic delivery and attempt history are planned.
+Open the printed path at `http://127.0.0.1:8000`, for example [the first preview](http://127.0.0.1:8000/previews/1). The JSON shows the exact booked text, profile, destination and delivery key. Previewing is available before the due time and leaves the slot active. The worker reuses that preview at delivery.
+
+### Inspect delivery history
+
+Open [all attempts](http://127.0.0.1:8000/history) or [one slot](http://127.0.0.1:8000/history?slot_id=1), replacing `1` with the ID from `GET /slots`. A future booking has no attempt yet. After delivery, compare `due_at_utc` with `started_at` and `finished_at`. Times are UTC. Open `receipt_url` on the local server for a preview, or directly for a Telegram link. Completion time records when Studio confirmed the result.
+
+Combine `slot_id`, `variant_id`, `platform`, `outcome` and `paused` filters. For example, `GET /history?platform=telegram&outcome=failed` shows failed Telegram attempts, including earlier failures on a successful slot. Check `error` and `retry_at` for the retry schedule. A late Telegram receipt can add a `local_recovery` success without another send.
+
+Use `GET /history?paused=true` for every paused slot and its reason. A slot paused before its first claim has outcome `paused` and no attempt number. Other rows keep their actual outcome of `sending`, `received`, `failed`, `interrupted` or `success`.
 
 ## Telegram setup
 
 Live publishing is opt-in. Use a dedicated **public test channel you own** where bots are allowed. Use only sample text suitable for public viewing. X and LinkedIn always write local previews.
 
 1. [Register a Telegram application](https://core.telegram.org/api/obtaining_api_id) for your API ID and hash. Create a bot with [BotFather](https://core.telegram.org/bots/tutorial) using `/newbot`. Give your own test channel a public username. Add the bot as an administrator with [Post Messages permission](https://core.telegram.org/constructor/chatAdminRights).
-2. For a fresh setup, use `Copy-Item .env.example .env` in PowerShell. Edit an existing `.env` in place. Set `STUDIO_PROFILES=x,linkedin,telegram`, `TELEGRAM_PUBLISHER=telegram` and `TELEGRAM_CHANNEL=@your_actual_channel`. Prefer supplying `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `TELEGRAM_BOT_TOKEN` only in the worker terminal’s environment. Start the API in a separate terminal without those credentials. A local shared `.env` also works but makes the secrets readable by both processes.
-3. Run `uv run python -m studio.telegram_once --verify`. This worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) and verifies the account, public channel and posting rights without posting. Check the printed IDs and username. Repeat after configuration changes. Run only one worker at a time. Only the worker opens `TELEGRAM_SESSION_PATH`, a separate private file ending in `.session` (default `sessions/telegram.session`). Never include credentials or session data in Git, logs, screenshots or PRs.
-4. Start or restart `uv run python -m studio` with the same database and public settings. Use a fresh article. Generate, check and approve the **Telegram** draft. Schedule two minutes ahead. Check the text, bot ID, peer ID and destination in `GET /slots`. Once due, **only with authorization to post publicly**, run `uv run python -m studio.telegram_once --send 123` in the worker terminal, replacing `123` with that slot ID. Run it again for the same slot. Compare both [message links](https://core.telegram.org/api/links#message-links) and check the channel independently for one copy of the approved text. If a retry time is printed, wait until then and repeat with the same slot ID. A pause requires investigation.
+2. Stop Studio. For a fresh setup, use `Copy-Item .env.example .env` in PowerShell. Edit an existing `.env` in place. Set `STUDIO_PROFILES=x,linkedin,telegram`, `TELEGRAM_PUBLISHER=telegram` and `TELEGRAM_CHANNEL=@your_actual_channel`. Prefer supplying `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `TELEGRAM_BOT_TOKEN` in the launcher terminal’s environment. The worker inherits those values and the API removes them from its environment. A shared `.env` remains readable by both processes.
+3. While Studio is stopped, run `uv run python -m studio.telegram_once --verify`. This worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) and verifies the account, public channel and posting rights without posting. Check the printed IDs and username. Repeat after configuration changes. Only the worker opens `TELEGRAM_SESSION_PATH`, a separate private file ending in `.session` (default `sessions/telegram.session`). Never include credentials or session data in Git, logs, screenshots or PRs.
+4. **Start live mode only with authorization to post publicly.** Run `uv run python -m studio` in the same terminal. Overdue live slots can send immediately. Use a fresh article. Generate, check and approve the **Telegram** draft. Schedule two minutes ahead. Check the text, bot ID, peer ID and destination in `GET /slots`. Watch `GET /history?slot_id=123` with your actual slot ID. The worker sends automatically. Open the [message link](https://core.telegram.org/api/links#message-links) in the success row and check the channel independently for one copy of the approved text. Keep one-shot commands stopped while the launcher runs.
 5. After the live checks, set `TELEGRAM_PUBLISHER=mock_x` in `.env` and restart Studio. New bookings go to a local preview. A pending live send pauses when processed with live mode disabled. Previously saved receipts remain available.
 
 For an offline demonstration, run `uv run python -m pytest -q -s tests/test_telegram.py`. The transport is simulated. Its example links provide no evidence of a live post.

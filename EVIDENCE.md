@@ -13,8 +13,8 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | R3 | Approval gate | 05–06, 08 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Passed offline · [Review](#step-05-review), [booking](#step-06-booking) and [publication](#step-08-safe-retries) |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | [Local previews](#step-07-local-previews) · [Simulated Telegram](#step-09-telegram-offline) · Live pending |
 | R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | [Local recovery](#step-08-safe-retries) · [Simulated Telegram](#step-09-telegram-offline) · Live pending |
-| R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
-| R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | Pending |
+| R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | [Offline restart](#step-10-scheduling-and-history) · Live crash drill pending |
+| R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | [Offline history](#step-10-scheduling-and-history) |
 | R8 | Secrets | 01, 12 | Verify ignore rules, example settings, private worker session file, tracked files, Git history and redacted logs. | [Partial](#r8-local-ignore-check) |
 | R9 | Reproducible README | 12 | Record the tested commit, clean clone, `uv --version`, `uv lock --check`, [startup and seed](README.md#planned-local-run), accessible docs, diagram and limitations. | Pending |
 
@@ -25,7 +25,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | P1 | Sample post ID, configured profiles and passing validation results per draft | R1, R2 | [Passed](#step-04-generation-and-validation) |
 | P2 | Request with three X hashtags, named validation error and no new review row | R2 | [Passed](#step-04-generation-and-validation) |
 | P3 | Unapproved request, HTTP status and explanation, then successful approved booking | R3 | [Passed offline](#step-06-booking) |
-| P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | Pending |
+| P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | [Local timing](#step-10-scheduling-and-history) · Live pending |
 | P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | [Local simulation](#step-08-safe-retries) · Live drill pending |
 | P6 | Only `TELEGRAM_PUBLISHER` changes from `telegram` to `mock_x`. Show same campaign, same text, new approved slot, local preview and unchanged live count. | R4 | Pending |
 
@@ -279,6 +279,56 @@ $ uv run python -m pytest -q tests --tb=short
 The last three cases recover a matching mapping after a duplicate or during the final failed attempt. Local reconciliation adds one success without another send. The earlier failures keep their original timestamps. The suite also covers expired claims, disabled live publishing, channel changes, posting rights, flood waits and conflicting receipts.
 
 The successful runs used a workspace-local uv cache after Windows denied access to the default cache and an initial pytest run encountered temporary-directory permissions. No live Telegram actions were authorized or performed. Phase 4 remains open for an owned-channel run with an independently checked message count and link. P4, the live restart drill and the live-to-mock swap remain pending.
+
+## Step 10 scheduling and history
+
+2026-12-31 · R6 partial, R7 offline, P4 local timing · Step 10 implementation [23c73a0](https://github.com/elyasbromand/social-media-studio/commit/23c73a0d57ab8e36b660f506c0a680353175d156) · [Worker](studio/worker.py) · [History](studio/history.py) · [Tests](tests/test_worker.py)
+
+### Two-minute local run before independent review
+
+The launcher used a temporary SQLite file, `STUDIO_PROFILES=x,linkedin,telegram` and `TELEGRAM_PUBLISHER=mock_x`. To repeat, follow [Try a campaign locally](README.md#try-a-campaign-locally) with the generated Telegram draft instead of X. Approve the draft and book it two minutes ahead. Check [history](README.md#inspect-delivery-history) before and after the due second, then retrieve the preview path from the success row.
+
+An offline harness ran the launcher entry point, made localhost HTTP requests, and raised SIGINT after checking the preview. The API ran as process 14088 and the worker as 7280. The draft came from `# Smaller images\nCompress photos before upload.` Slot 1 stored variant 3, revision 1 and delivery key `7792828877563897692`.
+
+| UTC on December 31 | Observation |
+| --- | --- |
+| 17:55:58.306851 | Booking confirmed after approval. |
+| 17:57:57.000137 | `GET /history?slot_id=1` returned `[]`. |
+| 17:57:58 | Scheduled second. |
+| 17:57:59.618154 | First attempt started. |
+| 17:57:59.667882 | One success. `GET /previews/1` returned `200` and the text matched the approved draft. |
+
+The worker started 1.618 seconds after the due time. SIGINT stopped both processes. This measures a local preview. No Telegram message was sent. P4 still needs an authorized public channel, actual Telegram IDs and a working link. The post-acceptance crash drill belongs to Step 11.
+
+### Restart and retry checks before independent review
+
+The first test started a real child worker, observed an immediate scan and a recurring scan, stopped it, made another slot overdue, then restarted against the same SQLite file. The second test advanced a simulated clock and forced a timeout. The printed columns show scheduled time, attempt start, outcome, safe error and receipt. The suite also checks an interrupted claim, a pause before claiming, redaction, receipt recovery, port conflicts and unexpected worker exit.
+
+```text
+$ uv run python -m pytest -q tests/test_worker.py -s -k "startup_recurring_scan or utc_history"
+startup=1 interval=2 overdue_on_restart=3 jobs=['studio.scan-due'] previews=3
+.2026-12-31T17:59:46Z 2026-12-31T17:59:46Z failed Delivery timed out None
+2026-12-31T17:59:46Z 2026-12-31T17:59:47Z success None /previews/3
+.
+2 passed, 7 deselected in 24.38s
+```
+
+### Independent review and final checks
+
+2027-01-01 · Both independent GPT-6.3 Astra reviewers accepted the same final revision at medium effort. Each passed security, functionality and code style. The [build log](BUILDLOG.md#2026-12-31--step-10-scheduling-and-history) records the two fixes and rechecks.
+
+Evaluator 1 held a SQLite write lock for 11 seconds across a scheduled scan. After the lock cleared, the revised worker delivered three eligible local slots once each, left a future slot untouched and retained one scan job. Evaluator 2 verified that a closed launcher pipe prevented the first scan, that closing it during operation stopped the worker and that two launcher runs left no child processes. Tests used local previews, simulated failures and programmatic signals. A physical console Ctrl+C and live Telegram delivery remain unverified.
+
+```text
+$ uv run python -m pytest -q tests --tb=short
+........................................................................ [ 38%]
+........................................................................ [ 76%]
+.............................................                            [100%]
+189 passed in 62.82s (0:01:02)
+
+$ uv lock --check
+Resolved 34 packages in 3ms
+```
 
 ## Preparation checks
 
