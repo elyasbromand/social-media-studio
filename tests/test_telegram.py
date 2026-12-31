@@ -310,6 +310,14 @@ def test_async_mapping_survives_timeout_and_disabled_config(booked, monkeypatch)
     monkeypatch.setenv("TELEGRAM_PUBLISHER", "mock_x")
     assert run(booked) == Receipt(87, LINK)
     assert len(booked.requests) == 1
+    history = booked.api.get("/history?slot_id=1")
+    assert TOKEN not in history.text and "987654321" not in history.text
+    failed, recovered = history.json()
+    assert failed["error"] == "Delivery timed out" and not failed["local_recovery"]
+    assert recovered["local_recovery"] and recovered["outcome"] == "success"
+    assert recovered["random_id"] == failed["random_id"] == str(KEY)
+    assert (recovered["bot_id"], recovered["peer_id"]) == (12345, 77)
+    assert (recovered["receipt_id"], recovered["receipt_url"]) == (87, LINK)
 
 
 @pytest.mark.parametrize("failures,late", [(1, True), (3, True), (3, False)])

@@ -13,7 +13,7 @@ Work on one requested step. Read its linked section and the matching test first.
 | [07](PLAN.md#step-07-preview-two-publishers) · Mocks and routing | [Interface](docs/system-design.md#api-and-delivery), [adapters](docs/system-design.md#publisher-adapters) | `studio/publishers/{base,registry,local,mock_x,mock_linkedin,preview}.py`, `studio/{main,slots}.py`, `tests/test_publishers.py` |
 | [08](PLAN.md#step-08-make-retries-safe) · Delivery | [Recovery](PLAN.md#recovery-cases) | `studio/{delivery,db}.py`, `studio/publishers/{base,local,registry}.py`, `tests/test_delivery.py` |
 | [09](PLAN.md#step-09-publish-to-telegram) · Telegram MTProto | [Protocol](docs/telegram.md), [setup](README.md#telegram-setup), `.env.example` | `studio/publishers/{telegram,telegram_session,registry,base}.py`, `studio/{telegram_once,slots,delivery}.py`, `tests/{test_telegram,test_slots,test_publishers}.py` |
-| [10](PLAN.md#step-10-run-the-worker) · Scheduling and history | [API](docs/system-design.md#api-and-delivery) | `studio/{__main__,worker,history}.py`, `tests/test_worker.py` |
+| [10](PLAN.md#step-10-run-the-worker) · Scheduling and history | [API](docs/system-design.md#api-and-delivery) | `studio/{__main__,main,worker,history,delivery}.py`, `tests/{test_worker,test_telegram}.py`, `pyproject.toml`, `uv.lock` |
 | [11](PLAN.md#step-11-break-and-recover) · Restart and swap | [Crash drill](docs/telegram.md#crash-drill) | `tests/{test_recovery,test_publishers}.py`, `tests/live/test_telegram_recovery.py` |
 | [12](PLAN.md#step-12-rehearse-submission) · Submission | [Probes](README.md#reviewer-walkthrough) | `README.md`, `EVIDENCE.md`, `BUILDLOG.md` |
 

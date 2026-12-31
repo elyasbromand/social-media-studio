@@ -2,6 +2,7 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import time
@@ -361,7 +362,9 @@ async def process_slot(engine: Engine, slot_id: int) -> Receipt | None:
     return None
 
 
-async def process_due(engine: Engine) -> dict[int, Receipt | None]:
+async def process_due(
+    engine: Engine, *, stopping: Callable[[], bool] | None = None,
+) -> dict[int, Receipt | None]:
     """Scan once in booking order. Recheck eligibility inside each claim."""
     with Session(engine) as session:
         due = session.execute(
@@ -375,6 +378,8 @@ async def process_due(engine: Engine) -> dict[int, Receipt | None]:
         ).all()
     results = {}
     for slot_id, awaiting_receipt in due:
+        if stopping and stopping():
+            break
         receipt = await process_slot(engine, slot_id)
         if not awaiting_receipt or receipt is not None:
             results[slot_id] = receipt
