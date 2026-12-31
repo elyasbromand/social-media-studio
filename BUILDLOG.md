@@ -86,6 +86,14 @@ Each slot allows three sends with a 60-second lease and a 30-second publisher ti
 
 SQLite reports some invalid text through a driver-specific error prefix. The regression tests cover that prefix on this runtime. Recheck it on upgrades. One optional fix was deferred because it requires manual database repair during live recovery. If a second worker saves a receipt between a decoding rollback and the pause write during such a repair, the stale pause can block finalization. Stop processors before repairing SQLite manually.
 
+## 2026-12-31 · Step 09 Telegram MTProto ([227aa6f](https://github.com/elyasbromand/social-media-studio/commit/227aa6f53e892b502fae293e12e00ef72967a1b9))
+
+The owner requested Step 09 using the evaluator-optimizer workflow. Codex added Telethon 1.46.0, a one-shot verification and send command, verified booking, signed ID replay and durable receipt recovery on top of `307f10f`. The one-shot command keeps scheduling and the history endpoint in Step 10. [Offline demo and limitations](EVIDENCE.md#step-09-telegram-offline)
+
+Two independent GPT-6.3 Astra reviewers used medium effort. Evaluator 1 found that the API required private worker configuration. Codex changed booking to use only public settings and the verified routing row. It also adopted the suggestions to handle an initial sign-in migration separately from sends and to recommend worker-only credentials. Evaluator 1 accepted the revised implementation and setup.
+
+Evaluator 2 reproduced an earlier failed attempt being overwritten when a delayed mapping arrived. Codex centralized receipt reconciliation and gave Telegram recovery its own success row. The original failed or interrupted row keeps its timestamp and error. Evaluator 2 rechecked the fix first, including recovery after three failures, and accepted it. Evaluator 1 then refreshed its approval for the same revision. Both passed security, functionality and code style offline. Live authentication, posting and destination counts still need an authorized test.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.

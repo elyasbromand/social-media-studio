@@ -1,6 +1,6 @@
 # Telegram publishing with MTProto
 
-Design notes for [Step 09](../PLAN.md#step-09-publish-to-telegram) and [Step 11](../PLAN.md#step-11-break-and-recover). The sender is a **bot account** in the owner’s test channel. Start with [setup](../README.md#telegram-setup). X and LinkedIn always use database-backed local adapters.
+Implementation notes for [Step 09](../PLAN.md#step-09-publish-to-telegram) and the planned [Step 11](../PLAN.md#step-11-break-and-recover) crash drill. The sender is a **bot account** in the owner’s test channel. Start with [setup](../README.md#telegram-setup). X and LinkedIn always use database-backed local adapters.
 
 ## Two different IDs
 
@@ -19,7 +19,7 @@ Design notes for [Step 09](../PLAN.md#step-09-publish-to-telegram) and [Step 11]
 
 ## Python request
 
-Use the [Telethon 1.46.0 package](https://pypi.org/project/Telethon/1.46.0/) and [raw request interface](https://docs.telethon.dev/en/stable/concepts/full-api.html). The constructor exposes `random_id` explicitly. Omitting it lets the library pick another value. This is the critical call planned inside the adapter.
+The [adapter](../studio/publishers/telegram.py) uses [Telethon 1.46.0](https://pypi.org/project/Telethon/1.46.0/) and its [raw request interface](https://docs.telethon.dev/en/stable/concepts/full-api.html). The constructor exposes `random_id` explicitly. Omitting it lets the library pick another value.
 
 ```python
 from telethon import functions
@@ -39,6 +39,12 @@ Keep [client retries](https://docs.telethon.dev/en/stable/modules/client.html) u
 - For [messages.sendMessage](https://core.telegram.org/method/messages.sendMessage), inspect returned updates. Match [updateMessageID](https://core.telegram.org/constructor/updateMessageID) by the **exact** stored random ID. Use its `id` and cross-check the channel against the returned message when present. A direct [updateShortSentMessage](https://core.telegram.org/constructor/updateShortSentMessage) carries the ID for that call. Persist any matching mapping received asynchronously, too.
 - If Telegram accepted the send but the worker lost the response, check for a saved mapping first. Otherwise replay with the same ID, bot, peer and approved payload. Record `RANDOM_ID_DUPLICATE` as an in-flight attempt, back off and repeat the same request. Respect [flood waits](https://docs.telethon.dev/en/stable/concepts/errors.html). After bounded retries, keep the slot unresolved and visible. Resume with its original ID. Never guess from the newest channel message.
 - Store the unique channel and message ID pair and `https://t.me/<username>/<message_id>`. Commit exactly one successful attempt, completed slot and published variant together. If a receipt already exists, finish locally. Preserve prior failed or interrupted attempts.
+
+## One-shot worker
+
+The [worker command](../studio/telegram_once.py) verifies a target or processes one explicit slot. Verification replaces the public row in `telegram_target`. For live booking the API needs only that row, `TELEGRAM_PUBLISHER` and `TELEGRAM_CHANNEL`. You can keep credentials in the worker environment alone. Each live booking freezes a copy of the request in `telegram_sends` in the same transaction as the slot. The worker checks the authenticated account, resolves the username afresh, verifies posting permission and rechecks the claim before sending. A mapping binds a unique channel and message ID to that frozen request.
+
+During a send the worker also listens for raw mappings for previously started sends with the same bot and peer. It disconnects after each operation. If it misses an update, the next attempt checks SQLite and replays the committed key if needed. A flood wait defers other sends for that bot. After three unsuccessful attempts only local receipt recovery runs. A late mapping creates a separate success row with a zero-length claim (`claim_until == started_at`). Earlier errors, outcomes and finish times stay intact. Automatic scheduling, operator resume controls and the live restart drill are outside this step.
 
 ## Crash drill
 

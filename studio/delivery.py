@@ -14,16 +14,12 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from studio.db import Base
 from studio.posts import Variant
-from studio.publishers.base import Delivery, Receipt
+from studio.publishers.base import Delivery, DuplicateInFlight, FloodWait, PublisherRejected, Receipt
 from studio.publishers.registry import get_publisher, lookup_receipt, valid_route
 from studio.slots import Slot
 
 LEASE_SECONDS = 60
 MAX_ATTEMPTS = 3
-
-
-class DuplicateInFlight(Exception):
-    """A publisher reported RANDOM_ID_DUPLICATE without a confirmed receipt."""
 
 
 class Attempt(Base):
@@ -100,7 +96,7 @@ def _approved(session: Session, slot: Slot, previous: Attempt | None) -> Deliver
         payload = delivery.payload()
         # The preview reader must be able to decode the exact bytes we commit.
         if (
-            valid_route(delivery)
+            valid_route(session, delivery)
             and (previous is None or previous.payload == payload)
             and Delivery.model_validate_json(payload).payload() == payload
         ):
@@ -109,6 +105,21 @@ def _approved(session: Session, slot: Slot, previous: Attempt | None) -> Deliver
         pass
     _pause(session, slot.id, "Invalid or changed delivery identity or payload")
     return None
+
+
+def require_active_claim(session: Session, delivery: Delivery) -> None:
+    """Guard live publisher calls, including calls outside the due-slot processor."""
+    attempt = session.scalar(select(Attempt).where(
+        Attempt.slot_id == delivery.slot_id, Attempt.outcome == "sending",
+    ))
+    slot = session.get(Slot, delivery.slot_id)
+    now = time()
+    if (
+        not slot or not slot.active or slot.due_at_utc > _utc_second(now)
+        or not attempt or attempt.claim_until <= now or attempt.payload != delivery.payload()
+        or session.get(DeliveryPause, slot.id) or _approved(session, slot, attempt) is None
+    ):
+        raise ValueError("Live delivery requires a matching approved claim")
 
 
 def _save_receipt(attempt: Attempt, receipt: Receipt) -> None:
@@ -120,24 +131,26 @@ def _save_receipt(attempt: Attempt, receipt: Receipt) -> None:
     attempt.finished_at = None
 
 
-def _recover_or_pause(session: Session, attempt: Attempt, reason: str) -> bool:
-    # The send budget limits publisher calls, not reconciliation of committed posts.
-    slot = _load_slot(session, attempt.slot_id)
-    if slot is None or not slot.active:
-        return False
-    delivery = _approved(session, slot, attempt)
-    if delivery is None:
-        return False
+def _reconcile(session: Session, attempt: Attempt, delivery: Delivery) -> _Claim | None:
+    """Recover durable evidence without spending another send attempt."""
     receipt = lookup_receipt(session, delivery)
     if receipt is None:
-        # A timed-out publisher thread may still commit after this transaction.
-        _pause(session, slot.id, reason, awaiting_receipt=True)
-        return False
-    pause = session.get(DeliveryPause, slot.id)
+        return None
+    pause = session.get(DeliveryPause, attempt.slot_id)
     if pause:
         session.delete(pause)
+    if delivery.publisher == "telegram":
+        # Keep the failed RPC or expired claim intact. A zero-length lease marks
+        # this as local reconciliation, including after the send budget ran out.
+        now = time()
+        attempt = Attempt(
+            slot_id=attempt.slot_id, number=attempt.number + 1, payload=attempt.payload,
+            started_at=now, claim_until=now,
+        )
+        session.add(attempt)
     _save_receipt(attempt, receipt)
-    return True
+    session.flush()
+    return _Claim(attempt.id, None)
 
 
 def _has_live_claim(session: Session, slot_id: int, now: float) -> bool:
@@ -173,25 +186,31 @@ def _claim_or_replay(engine: Engine, slot_id: int) -> _Claim | Receipt | None:
         if slot is None or not slot.active or slot.due_at_utc > _utc_second(now):
             return None
         pause = session.get(DeliveryPause, slot_id)
-        if pause:
-            # Exhaustion allows only local reconciliation, never another send.
-            if not pause.awaiting_receipt or previous is None:
-                return None
-            if _recover_or_pause(session, previous, pause.reason):
-                return _Claim(previous.id, None)
+        if pause and (not pause.awaiting_receipt or previous is None):
             return None
-        if previous:
-            if previous.outcome == "received":
-                return _finalize(session, previous, slot)
-            if previous.retry_at is not None and previous.retry_at > now:
-                return None
-            if previous.number >= MAX_ATTEMPTS:
-                if _recover_or_pause(session, previous, "Attempt limit reached"):
-                    return _Claim(previous.id, None)
-                return None
-
+        if previous and previous.outcome == "received":
+            return _finalize(session, previous, slot)
         delivery = _approved(session, slot, previous)
         if delivery is None:
+            return None
+        if previous:
+            exhausted = previous.number >= MAX_ATTEMPTS
+            if pause or exhausted or delivery.publisher == "telegram":
+                recovered = _reconcile(session, previous, delivery)
+                if recovered or pause:
+                    return recovered
+            if previous.retry_at is not None and previous.retry_at > now:
+                return None
+            if exhausted:
+                _pause(session, slot_id, "Attempt limit reached", awaiting_receipt=True)
+                return None
+
+        if delivery.publisher == "telegram" and session.scalar(
+            select(Attempt.id).join(Slot).where(
+                Slot.bot_id == delivery.bot_id, Attempt.error == "FLOOD_WAIT",
+                Attempt.retry_at > now,
+            ).limit(1)
+        ):
             return None
         attempt = Attempt(
             slot_id=slot_id, number=previous.number + 1 if previous else 1,
@@ -203,43 +222,59 @@ def _claim_or_replay(engine: Engine, slot_id: int) -> _Claim | Receipt | None:
         return _Claim(attempt.id, delivery)
 
 
-def _fail(session: Session, attempt: Attempt, reason: str, *, permanent: bool = False) -> None:
+def _fail(
+    session: Session, attempt: Attempt, reason: str, *, permanent: bool = False, wait: int = 0,
+) -> _Claim | None:
     attempt.finished_at = time()
     attempt.error = reason
     attempt.outcome = "failed"
     if permanent:
         _pause(session, attempt.slot_id, reason)
-    elif attempt.number >= MAX_ATTEMPTS:
-        _recover_or_pause(session, attempt, reason)
-    else:
-        attempt.retry_at = attempt.finished_at + 2 ** (attempt.number - 1)
+        return None
+    if wait or attempt.number < MAX_ATTEMPTS:
+        attempt.retry_at = attempt.finished_at + max(wait, 2 ** (attempt.number - 1))
+    if attempt.number < MAX_ATTEMPTS:
+        return None
+    slot = _load_slot(session, attempt.slot_id)
+    if slot is None or not slot.active:
+        return None
+    delivery = _approved(session, slot, attempt)
+    if delivery is None:
+        return None
+    recovered = _reconcile(session, attempt, delivery)
+    if not recovered:
+        _pause(session, slot.id, reason, awaiting_receipt=True)
+    return recovered
 
 
-def _record(engine: Engine, attempt_id: int, result: Receipt | Exception) -> bool:
+def _record(engine: Engine, attempt_id: int, result: Receipt | Exception) -> _Claim | None:
     with Session(engine) as session, session.begin():
         session.execute(text("BEGIN IMMEDIATE"))
         attempt = session.get(Attempt, attempt_id)
         # A late reply must never complete or pause a replacement claim.
         if attempt.outcome != "sending":
-            return False
+            return None
         if isinstance(result, DuplicateInFlight):
-            _fail(session, attempt, "RANDOM_ID_DUPLICATE")
-        elif isinstance(result, ValueError):
-            _fail(session, attempt, "Publisher rejected the frozen delivery", permanent=True)
-        elif isinstance(result, Exception):
+            return _fail(session, attempt, "RANDOM_ID_DUPLICATE")
+        if isinstance(result, FloodWait):
+            return _fail(session, attempt, "FLOOD_WAIT", wait=result.seconds)
+        if isinstance(result, PublisherRejected):
+            return _fail(session, attempt, str(result), permanent=True)
+        if isinstance(result, ValueError):
+            return _fail(session, attempt, "Publisher rejected the frozen delivery", permanent=True)
+        if isinstance(result, Exception):
             # Never persist arbitrary exception text, which may contain credentials.
             reason = "Delivery timed out" if isinstance(result, TimeoutError) else "Publisher failed"
-            _fail(session, attempt, reason)
-        else:
-            delivery = Delivery.model_validate_json(attempt.payload)
-            if (
-                isinstance(result, Receipt) and type(result.id) is int
-                and result == lookup_receipt(session, delivery)
-            ):
-                _save_receipt(attempt, result)
-            else:
-                _fail(session, attempt, "Unconfirmed preview receipt", permanent=True)
-        return attempt.outcome == "received"
+            return _fail(session, attempt, reason)
+        delivery = Delivery.model_validate_json(attempt.payload)
+        if (
+            isinstance(result, Receipt) and type(result.id) is int
+            and result == lookup_receipt(session, delivery)
+        ):
+            _save_receipt(attempt, result)
+            return _Claim(attempt.id, None)
+        kind = "Telegram" if delivery.publisher == "telegram" else "preview"
+        return _fail(session, attempt, f"Unconfirmed {kind} receipt", permanent=True)
 
 
 def _finalize(session: Session, attempt: Attempt, slot: Slot | None) -> Receipt | None:
@@ -274,7 +309,8 @@ async def _deliver(engine: Engine, claim: _Claim) -> Receipt | None:
             raise
         except Exception as exc:
             result = exc
-        if not _record(engine, claim.attempt_id, result):
+        claim = _record(engine, claim.attempt_id, result)
+        if claim is None:
             return None
 
     # A crash here leaves a durable receipt for the next caller to finalize locally.

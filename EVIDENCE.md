@@ -11,8 +11,8 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
 | R3 | Approval gate | 05–06, 08 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Passed offline · [Review](#step-05-review), [booking](#step-06-booking) and [publication](#step-08-safe-retries) |
-| R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | [Partial — local previews](#step-07-local-previews) |
-| R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | [Partial — local recovery](#step-08-safe-retries) |
+| R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | [Local previews](#step-07-local-previews) · [Simulated Telegram](#step-09-telegram-offline) · Live pending |
+| R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | [Local recovery](#step-08-safe-retries) · [Simulated Telegram](#step-09-telegram-offline) · Live pending |
 | R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
 | R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | Pending |
 | R8 | Secrets | 01, 12 | Verify ignore rules, example settings, private worker session file, tracked files, Git history and redacted logs. | [Partial](#r8-local-ignore-check) |
@@ -252,6 +252,33 @@ uv run python -m pytest -q tests --basetemp=".pytest_cache/step08-$([guid]::NewG
 ```
 
 Both independent reviewers also reported successful recovery after abrupt subprocess exits using temporary local databases. No live messages were sent. Local mocks use null bot and peer IDs. Real Telegram identity, message links, channel counts, scheduler restarts and the live crash drill remain unverified.
+
+## Step 09 Telegram offline
+
+2026-12-31 · R4 and R5 partial · Step 09 implementation [227aa6f](https://github.com/elyasbromand/social-media-studio/commit/227aa6f53e892b502fae293e12e00ef72967a1b9) · [Publisher](studio/publishers/telegram.py) · [Offline tests](tests/test_telegram.py)
+
+The demo uses temporary SQLite databases, Telethon 1.46.0 request objects and a fake transport. The links below are synthetic. Studio committed the signed `random_id` at booking and reused it across retries. The simulated service assigned message ID `87` for the link. The tests checked the raw request bytes, frozen bot and peer, approved text, message count and saved success.
+
+```text
+$ uv run python -m pytest -q tests/test_telegram.py -s -k "replay_one_message or duplicate_timeout_and_recovery or late_mapping_preserves"
+fake bot=12345 peer=77 random_id=-9223372036854775808 links=https://t.me/example_channel/87 https://t.me/example_channel/87 messages=1 successes=1
+.fake attempts=['failed', 'failed', 'success'] errors=['Delivery timed out', 'RANDOM_ID_DUPLICATE', None] keys=[-9223372036854775808, -9223372036854775808, -9223372036854775808] messages=1
+.fake late=True attempts=['failed', 'success'] sends=1
+.fake late=True attempts=['failed', 'failed', 'failed', 'success'] sends=3
+.fake late=False attempts=['failed', 'failed', 'failed', 'success'] sends=3
+.
+5 passed, 36 deselected in 3.40s
+
+$ uv run python -m pytest -q tests --tb=short
+........................................................................ [ 41%]
+........................................................................ [ 83%]
+.............................                                            [100%]
+173 passed in 28.17s
+```
+
+The last three cases recover a matching mapping after a duplicate or during the final failed attempt. Local reconciliation adds one success without another send. The earlier failures keep their original timestamps. The suite also covers expired claims, disabled live publishing, channel changes, posting rights, flood waits and conflicting receipts.
+
+The successful runs used a workspace-local uv cache after Windows denied access to the default cache and an initial pytest run encountered temporary-directory permissions. No live Telegram actions were authorized or performed. Phase 4 remains open for an owned-channel run with an independently checked message count and link. P4, the live restart drill and the live-to-mock swap remain pending.
 
 ## Preparation checks
 

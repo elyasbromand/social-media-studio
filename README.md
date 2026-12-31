@@ -2,7 +2,7 @@
 
 Turn a blog post into a small social campaign. Paste Markdown or supply a public blog URL, review a draft for each platform, then schedule only the text you approve. Follow each attempt from the calendar to a local preview or the message in your own Telegram channel.
 
-> **Current implementation.** [Step 07](PLAN.md#step-07-preview-two-publishers) adds local X and LinkedIn previews for booked slots. Previewing leaves the slot active and sends nothing externally.
+> **Current implementation.** [Step 09](PLAN.md#step-09-publish-to-telegram) adds an opt-in, one-shot Telegram worker. The launcher starts the API only. Automatic scheduling and the history endpoint are planned for Step 10.
 
 [Learning plan](PLAN.md) · [System design](docs/system-design.md) · [Evidence](EVIDENCE.md) · [AI build log](BUILDLOG.md) · [Agent guide](AGENTS.md)
 
@@ -88,7 +88,7 @@ To supply your own draft, call `POST /posts/{id}/variants` with `{"platform":"x"
 4. **Schedule.** Call `POST /variants/{id}/slots` for X with `{"due_at":"<future UTC timestamp>"}`. Generate the value in PowerShell with `[DateTime]::UtcNow.AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")`. Copy the output into the JSON string.
 5. **Inspect.** Find the slot in `GET /slots`, ordered by UTC time. The first booking returns `201`. Repeat it with the same instant in another offset to receive the saved slot and delivery ID with `200`. Studio discards fractional seconds. A new booking needs a future UTC second. Drafts, rejected variants, edits to booked variants and attempts to book a second active time return `409`.
 
-X and LinkedIn use local destinations. Telegram bookings use `TELEGRAM_PUBLISHER=mock_x` by default and retain their Telegram text. Live bookings require a verified bot and channel and remain unavailable until the Telegram integration.
+X and LinkedIn use local destinations. Telegram bookings use `TELEGRAM_PUBLISHER=mock_x` by default and retain their Telegram text. Live bookings require [verification](#telegram-setup). Calendar and preview JSON return `random_id` as a decimal string so JavaScript clients preserve all 64 bits.
 
 ### Preview a booked slot
 
@@ -105,10 +105,12 @@ Open the printed path at `http://127.0.0.1:8000`, for example [the first preview
 Live publishing is opt-in. Use a dedicated **public test channel you own** where bots are allowed. Use only sample text suitable for public viewing. X and LinkedIn always write local previews.
 
 1. [Register a Telegram application](https://core.telegram.org/api/obtaining_api_id) for your API ID and hash. Create a bot with [BotFather](https://core.telegram.org/bots/tutorial) using `/newbot`. Give your own test channel a public username. Add the bot as an administrator with [Post Messages permission](https://core.telegram.org/constructor/chatAdminRights).
-2. For a fresh setup, use `Copy-Item .env.example .env` in PowerShell. Edit an existing `.env` in place. Set `STUDIO_PROFILES=x,linkedin,telegram`, `TELEGRAM_PUBLISHER=telegram` and `TELEGRAM_CHANNEL=@your_actual_channel`. Fill in `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `TELEGRAM_BOT_TOKEN` locally.
-3. Stop Studio with Ctrl+C if it is running, then run `uv run python -m studio`. The worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) for MTProto and checks the bot, destination and permission without posting. Only the worker opens `TELEGRAM_SESSION_PATH`, which defaults to `sessions/telegram.session`. Keep the directory private to your user account. Never include credentials or session data in Git, logs, screenshots or PRs.
-4. Use a fresh article. Generate, check and approve the **Telegram** draft. Schedule two minutes ahead. Open the [message link](https://core.telegram.org/api/links#message-links) returned in history. Its form is `https://t.me/<channel_username>/<message_id>` with no `@` in the path. Compare the text to the approved draft.
-5. After the live checks, set `TELEGRAM_PUBLISHER=mock_x` in `.env` and restart Studio. This affects new bookings. A pending live slot must pause when live mode is disabled.
+2. For a fresh setup, use `Copy-Item .env.example .env` in PowerShell. Edit an existing `.env` in place. Set `STUDIO_PROFILES=x,linkedin,telegram`, `TELEGRAM_PUBLISHER=telegram` and `TELEGRAM_CHANNEL=@your_actual_channel`. Prefer supplying `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` and `TELEGRAM_BOT_TOKEN` only in the worker terminal’s environment. Start the API in a separate terminal without those credentials. A local shared `.env` also works but makes the secrets readable by both processes.
+3. Run `uv run python -m studio.telegram_once --verify`. This worker uses [Telethon bot sign-in](https://docs.telethon.dev/en/stable/basic/signing-in.html) and verifies the account, public channel and posting rights without posting. Check the printed IDs and username. Repeat after configuration changes. Run only one worker at a time. Only the worker opens `TELEGRAM_SESSION_PATH`, a separate private file ending in `.session` (default `sessions/telegram.session`). Never include credentials or session data in Git, logs, screenshots or PRs.
+4. Start or restart `uv run python -m studio` with the same database and public settings. Use a fresh article. Generate, check and approve the **Telegram** draft. Schedule two minutes ahead. Check the text, bot ID, peer ID and destination in `GET /slots`. Once due, **only with authorization to post publicly**, run `uv run python -m studio.telegram_once --send 123` in the worker terminal, replacing `123` with that slot ID. Run it again for the same slot. Compare both [message links](https://core.telegram.org/api/links#message-links) and check the channel independently for one copy of the approved text. If a retry time is printed, wait until then and repeat with the same slot ID. A pause requires investigation.
+5. After the live checks, set `TELEGRAM_PUBLISHER=mock_x` in `.env` and restart Studio. New bookings go to a local preview. A pending live send pauses when processed with live mode disabled. Previously saved receipts remain available.
+
+For an offline demonstration, run `uv run python -m pytest -q -s tests/test_telegram.py`. The transport is simulated. Its example links provide no evidence of a live post.
 
 ## Reviewer walkthrough
 

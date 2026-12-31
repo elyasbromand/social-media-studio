@@ -45,7 +45,8 @@ def test_gate_snapshot_and_replay(campaign):
     assert slot["publisher"] == "mock_x" and slot["destination"] == "local:mock_x"
     assert slot["active"] and slot["send_options"] == {}
     assert slot["due_at_utc"] == due.isoformat().replace("+00:00", "Z")
-    assert -(2**63) <= slot["random_id"] < 2**63
+    assert isinstance(slot["random_id"], str)
+    assert -(2**63) <= int(slot["random_id"]) < 2**63
     assert client.patch(x, json={"text": "Changed"}).status_code == 409
     assert book(client, x, due + timedelta(seconds=1)).status_code == 409
     with TestClient(create_app(path)) as reopened:
@@ -91,8 +92,8 @@ def test_collision_and_calendar_order(campaign, monkeypatch):
     monkeypatch.setattr(slots.secrets, "token_bytes", lambda n: next(ids).to_bytes(n, "little", signed=True))
     later = book(client, x, due + timedelta(hours=1)).json()
     earlier = book(client, linkedin, due).json()
-    assert later["random_id"] == -(2**63)
-    assert earlier["random_id"] == 2**63 - 1
+    assert later["random_id"] == str(-(2**63))
+    assert earlier["random_id"] == str(2**63 - 1)
     assert earlier["publisher"] == "mock_linkedin"
     assert book(client, telegram, due).status_code == 503
     assert client.get("/slots").json() == [earlier, later]
