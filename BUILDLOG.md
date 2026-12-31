@@ -94,6 +94,20 @@ Two independent GPT-6.3 Astra reviewers used medium effort. Evaluator 1 found th
 
 Evaluator 2 reproduced an earlier failed attempt being overwritten when a delayed mapping arrived. Codex centralized receipt reconciliation and gave Telegram recovery its own success row. The original failed or interrupted row keeps its timestamp and error. Evaluator 2 rechecked the fix first, including recovery after three failures, and accepted it. Evaluator 1 then refreshed its approval for the same revision. Both passed security, functionality and code style offline. Live authentication, posting and destination counts still need an authorized test.
 
+## 2026-12-31 · Step 10 scheduling and history
+
+Reviewed implementation [23c73a0](https://github.com/elyasbromand/social-media-studio/commit/23c73a0d57ab8e36b660f506c0a680353175d156)
+
+The owner asked to start the next step after PR #8. Codex implemented a separate APScheduler 3.x worker and filterable history on top of [the Step 9 merge](https://github.com/elyasbromand/social-media-studio/commit/9713803f63930eb7eb845debcd53f6fda36832d1). The five-second interval is a local default. One persisted job runs immediately on startup, so a single scan can find all slots due during downtime.
+
+The original launcher only started the API. Starting a worker before binding the API port could let a second launch deliver slots even when its API startup failed. Codex placed the child startup after the bind and tested an occupied port. The launcher also shuts down if the worker exits. Examining Step 8’s damaged-data cases exposed a history risk. Reading an invalid SQLite text field could hide the other rows. History now decodes routing fields separately, and a regression test checks that a damaged slot and two failed attempts remain visible together.
+
+Codex initially stopped after the [offline demo and tests](EVIDENCE.md#step-10-scheduling-and-history). The owner requested the missing independent evaluations and selected two GPT-6.3 Astra reviewers at medium effort.
+
+**2027-01-01 · Review and fixes.** Evaluator 1 reproduced a SQLite write lock that killed the scheduler thread while its worker process appeared healthy. Codex moved the scheduler loop to the child’s main thread. The worker now waits for any active scan to finish before retrying startup on SQLite contention. Codex also adopted the suggestion to log a brief warning for known lock errors, keeping query details out of the warning. Evaluator 1 verified recovery and accepted the changes.
+
+Evaluator 2 reproduced a Windows broken pipe that could stop the shutdown watcher and leave the scheduler running. Codex made loss of launcher communication a stop request and adopted the suggestion to check again before dispatching the first scan. Evaluator 2 verified its fix first. Evaluator 1 then repeated the lock and shutdown checks. Both passed security, functionality and code style on the same revision. The [final offline suite](EVIDENCE.md#independent-review-and-final-checks) passed 189 tests. A real Telegram receipt and the live restart drill remain unverified.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.
