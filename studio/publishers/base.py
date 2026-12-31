@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -20,6 +21,10 @@ class Delivery(BaseModel):
     random_id: int = Field(ge=-(2**63), lt=2**63)
     bot_id: int | None = None
     peer_id: int | None = None
+
+    def payload(self) -> str:
+        # Canonical JSON distinguishes true from 1 while ignoring object key order.
+        return json.dumps(self.model_dump(), sort_keys=True, allow_nan=False)
 
 
 @dataclass(frozen=True)
