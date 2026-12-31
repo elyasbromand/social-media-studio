@@ -76,6 +76,16 @@ Codex implemented the asynchronous publisher contract, registry, two local adapt
 
 Two reviewers independently passed security, functionality and code style using their own offline checks. Neither consulted the implementation tests or prior results. One reviewer found that importing only the registry before opening SQLite can raise `NoReferencedTableError` because the slot model has not loaded. The API and preview command load it correctly. Check model registration when introducing the worker. Other optional improvements include centralizing the CLI's local publisher list and showing concise validation errors.
 
+## 2026-12-31 · Step 08 safe retries ([8955fa5](https://github.com/elyasbromand/social-media-studio/commit/8955fa5ec6bbfc1f9d058b3fa146bbe6e2776861))
+
+Codex implemented the [one-shot processor](studio/delivery.py), database registration, publisher receipt lookup and [offline tests](tests/test_delivery.py) on `t3/step-08-safe-retries`. The local branch was fast-forwarded to the [Step 07 dependency](https://github.com/elyasbromand/social-media-studio/commit/f3dceefcd669f2834294ef91afff62dc94a0f537) because main still ended at Step 06. [Demo and verification](EVIDENCE.md#step-08-safe-retries)
+
+Two independent GPT-6.3 Astra reviews at high effort used their own offline checks. The reviewers found that a preview committed before or after the final timeout could remain unrecorded, malformed data could stop a scan, and an expired lease could remain open during a decoding failure. Codex added local receipt reconciliation through the registry, separated exhaustion from permanent pauses, validated the payload against the preview decoder and resolved leases before decoding and after rollback. Both evaluators passed security, functionality and code style on the same final implementation.
+
+Each slot allows three sends with a 60-second lease and a 30-second publisher timeout. A longer lease gives an in-flight send time to finish but delays recovery after a crash. An exhausted slot can still reconcile a matching preview without another send. A recovered success retains its original timeout or expiry for diagnostics. History should use the outcome and receipt to identify publication.
+
+SQLite reports some invalid text through a driver-specific error prefix. The regression tests cover that prefix on this runtime. Recheck it on upgrades. One optional fix was deferred because it requires manual database repair during live recovery. If a second worker saves a receipt between a decoding rollback and the pause write during such a repair, the stale pause can block finalization. Stop processors before repairing SQLite manually.
+
 ## For the next entry
 
 Use a date, step number and commit or PR link. Answer these questions briefly.

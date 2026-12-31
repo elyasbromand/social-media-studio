@@ -10,9 +10,9 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | --- | --- | --- | --- | --- |
 | R1 | Ingestion and stored source | 02–04 | Save Markdown and a URL, restart, retrieve both and generate with the network disabled. Show source IDs and different drafts. | Passed offline ([Markdown](#r1-markdown-storage), [URL](#r1-url-import), [drafts](#step-04-generation-and-validation)) |
 | R2 | Enforced profiles | 04 | Test length, tone and hashtag boundaries for every profile. Include one named failure before review and unchanged draft count. | [Passed offline](#step-04-generation-and-validation) |
-| R3 | Approval gate | 05–06 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Partial · [Review](#step-05-review) and [booking](#step-06-booking) passed. Publication pending. |
+| R3 | Approval gate | 05–06, 08 | Capture draft and rejected `409` responses with messages, approved `201`, edit invalidation and the final published status. | Passed offline · [Review](#step-05-review), [booking](#step-06-booking) and [publication](#step-08-safe-retries) |
 | R4 | Adapter layer | 07, 09, 11 | Show both local previews, one live Telegram MTProto bot link and a configuration-only swap on the same campaign. | [Partial — local previews](#step-07-local-previews) |
-| R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | Pending |
+| R5 | Idempotent publish | 08–09, 11 | Race and replay a slot. Show the committed signed 64-bit `random_id`, unchanged bot, peer and payload, duplicate-in-flight handling and one resulting message. | [Partial — local recovery](#step-08-safe-retries) |
 | R6 | Durable scheduling | 10–11 | Stop after Telegram accepts but before local success, restart with the same SQLite and session files and recover the original ID and link. Show remaining batch results. | Pending |
 | R7 | Visible history | 10–11 | Include history with times, failures, interrupted attempts, a retry and a final preview or working message link. | Pending |
 | R8 | Secrets | 01, 12 | Verify ignore rules, example settings, private worker session file, tracked files, Git history and redacted logs. | [Partial](#r8-local-ignore-check) |
@@ -26,7 +26,7 @@ Use the step number to find the implementation task in [PLAN.md](PLAN.md). R1–
 | P2 | Request with three X hashtags, named validation error and no new review row | R2 | [Passed](#step-04-generation-and-validation) |
 | P3 | Unapproved request, HTTP status and explanation, then successful approved booking | R3 | [Passed offline](#step-06-booking) |
 | P4 | Approval, UTC time two minutes ahead, actual publish time, Telegram chat and message IDs and clickable public link | R3, R4, R7 | Pending |
-| P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | Pending |
+| P5 | [Post-acceptance crash](docs/telegram.md#crash-drill), same ID across restart, each attempt, one recorded success and one independent destination record per slot | R5, R6, R7 | [Local simulation](#step-08-safe-retries) · Live drill pending |
 | P6 | Only `TELEGRAM_PUBLISHER` changes from `telegram` to `mock_x`. Show same campaign, same text, new approved slot, local preview and unchanged live count. | R4 | Pending |
 
 ## R1 Markdown storage
@@ -220,6 +220,38 @@ uv run python -m pytest -q --basetemp=.pytest_cache/step07-pr-final --tb=short
 ```
 
 Both independent reviewers observed one preview per booking under twelve concurrent calls and stable receipts after reopening SQLite. A 617-character Telegram draft retained its text through the X mock. No network sends occurred. Live Telegram delivery and the live-to-mock swap remain pending.
+
+## Step 08 safe retries
+
+2026-12-31 · R3, R5 (local), P5 (simulated) · [Step 08 implementation](https://github.com/elyasbromand/social-media-studio/commit/8955fa5ec6bbfc1f9d058b3fa146bbe6e2776861) · [Delivery processor](studio/delivery.py) and [offline tests](tests/test_delivery.py).
+
+Each case starts with a fresh SQLite file and two approved revision 2 bookings due at simulated time `2030-01-01T00:00:00Z`. Slot 1 uses the X mock and slot 2 uses the LinkedIn mock. The assertions compare the frozen payload with both the attempt rows and the actual preview rows. Run in PowerShell from the repository root.
+
+```powershell
+uv run python -m pytest -q tests/test_delivery.py -s -k "race_and_replay or crash_after_insert or duplicate_backoff_then_success or saved_receipt_survives_atomic_rollback" --basetemp=".pytest_cache/step08-$([guid]::NewGuid())"
+```
+
+```text
+slot=1 key=-9223372036854775808 attempts=['success'] previews=1 status=published
+.slot=1 key=-9223372036854775808 attempts=['sending'] previews=1 status=approved
+slot=1 key=-9223372036854775808 attempts=['interrupted', 'success'] previews=1 status=published
+slot=2 key=-9223372036854775807 attempts=['success'] previews=1 status=published
+.slot=1 key=-9223372036854775808 attempts=['received'] previews=1 status=approved
+slot=1 key=-9223372036854775808 attempts=['success'] previews=1 status=published
+.slot=1 key=-9223372036854775808 attempts=['failed'] previews=0 status=approved
+slot=1 key=-9223372036854775808 attempts=['failed', 'success'] previews=1 status=published
+.
+4 passed, 40 deselected in 2.99s
+```
+
+Two callers raced for slot 1. Only one called the publisher, and replay returned `/previews/1`. In a separate run, cancellation immediately after insertion left one preview and no success. Reopening SQLite and advancing the clock by 60 seconds recovered the same receipt. Slot 2 independently returned `/previews/2`. A forced failure during finalization left the saved receipt intact and the variant approved. The next call finalized locally. A simulated `RANDOM_ID_DUPLICATE` recorded a failure, waited one simulated second and reused the original key.
+
+```text
+uv run python -m pytest -q tests --basetemp=".pytest_cache/step08-$([guid]::NewGuid())"
+132 passed in 15.02s
+```
+
+Both independent reviewers also reported successful recovery after abrupt subprocess exits using temporary local databases. No live messages were sent. Local mocks use null bot and peer IDs. Real Telegram identity, message links, channel counts, scheduler restarts and the live crash drill remain unverified.
 
 ## Preparation checks
 
