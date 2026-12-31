@@ -23,6 +23,9 @@ def resolve_db_path(path: str | Path | None = None) -> Path:
 
 
 def open_database(path: str | Path | None = None) -> Engine:
+    # Register all mapped tables before create_all, even when the worker opens SQLite first.
+    from studio import delivery  # noqa: F401
+
     database_path = resolve_db_path(path)
     database_path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(URL.create("sqlite+pysqlite", database=str(database_path)))

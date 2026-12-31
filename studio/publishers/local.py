@@ -1,5 +1,4 @@
 import asyncio
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Request
@@ -29,22 +28,26 @@ class Preview(BaseModel):
     delivery: Delivery
 
 
-def _payload(delivery: Delivery) -> str:
-    # Canonical JSON distinguishes true from 1 while ignoring object key order.
-    return json.dumps(delivery.model_dump(), sort_keys=True, allow_nan=False)
-
-
 class LocalPublisher:
     name: str
 
     def __init__(self, engine: Engine):
         self.engine = engine
 
+    @staticmethod
+    def lookup_receipt(session: Session, delivery: Delivery) -> Receipt | None:
+        post = session.scalar(select(MockPost).where(
+            MockPost.slot_id == delivery.slot_id, MockPost.random_id == delivery.random_id,
+        ))
+        if post is None or post.payload != delivery.payload():
+            return None
+        return Receipt(post.id, f"/previews/{post.id}")
+
     async def publish(self, delivery: Delivery) -> Receipt:
         if delivery.publisher != self.name or delivery.destination != f"local:{self.name}":
             raise ValueError("Delivery does not match this local publisher")
         return await asyncio.to_thread(
-            self._store, delivery.slot_id, delivery.random_id, _payload(delivery)
+            self._store, delivery.slot_id, delivery.random_id, delivery.payload()
         )
 
     def _store(self, slot_id: int, random_id: int, payload: str) -> Receipt:
@@ -52,7 +55,7 @@ class LocalPublisher:
 
         with Session(self.engine) as session, session.begin():
             slot = session.get(Slot, slot_id)
-            if slot is None or _payload(Delivery.model_validate(slot)) != payload:
+            if slot is None or Delivery.model_validate(slot).payload() != payload:
                 raise ValueError("Delivery does not match the booked slot")
             session.execute(
                 insert(MockPost)
